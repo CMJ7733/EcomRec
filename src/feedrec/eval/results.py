@@ -1,0 +1,84 @@
+"""实验结果记录：预测文件 + result.json + MLflow"""
+from __future__ import annotations
+
+import json
+import math
+import os
+import subprocess
+from pathlib import Path
+
+os.environ.setdefault("MLFLOW_DISABLE_TELEMETRY", "true")  # 必须在导入 mlflow 之前
+
+import mlflow  # noqa: E402
+import polars as pl  # noqa: E402
+from omegaconf import DictConfig  # noqa: E402
+
+from feedrec.config import config_hash  # noqa: E402
+from feedrec.eval.rank_metrics import (  # noqa: E402
+    compute_auc,
+    compute_logloss,
+    gauc,
+    per_user_auc,
+    valid_user_ratio,
+)
+from feedrec.utils.io import write_json, write_parquet  # noqa: E402
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+
+
+def git_sha(repo: Path = REPO_ROOT) -> str:
+    def git(*args: str) -> str:
+        return subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, check=True).stdout.strip()
+
+    return git("rev-parse", "--short", "HEAD") + (
+        "-dirty" if git("status", "--porcelain", "--untracked-files=no") else "")
+
+
+def run_dir(cfg: DictConfig, model: str, target: str, seed: int) -> Path:
+    return Path(cfg.work_dir) / "runs" / f"{model}-{target}-s{seed}-{config_hash(cfg)}"
+
+
+def save_predictions(path: Path, split: str, pred: pl.DataFrame) -> None:
+    """pred 列：user_id, y, score"""
+    write_parquet(pred.select("user_id", "y", "score"), path / f"pred_{split}.parquet")
+
+
+def load_predictions(path: Path, split: str) -> pl.DataFrame:
+    return pl.read_parquet(path / f"pred_{split}.parquet")
+
+
+def evaluate(pred: pl.DataFrame) -> dict[str, float]:
+    y, s, u = (pred[c].to_numpy() for c in ("y", "score", "user_id"))
+    table = per_user_auc(y, s, u)
+    return {
+        "gauc": gauc(table), "gauc_user": gauc(table, "user"), "auc": compute_auc(y, s),
+        "logloss": compute_logloss(y, s), "valid_user_ratio": valid_user_ratio(y, u),
+        "positive_rate": float(y.mean()), "n": int(y.size),
+    }
+
+
+def load_result(path: Path) -> dict | None:
+    f = path / "result.json"
+    return json.loads(f.read_text(encoding="utf-8")) if f.exists() else None
+
+
+def is_done(path: Path, split: str) -> bool:
+    result = load_result(path)
+    return bool(result and split in result["metrics"] and (path / f"pred_{split}.parquet").exists())
+
+
+def save_run(cfg: DictConfig, path: Path, meta: dict, split: str, metrics: dict[str, float]) -> None:
+    """追加某个切分的指标。每个切分单独记录提交号，因为训练与测试是分两次运行的"""
+    sha = git_sha()
+    result = load_result(path) or {"meta": {**meta, "config_hash": config_hash(cfg)}, "metrics": {}}
+    clean = {k: None if isinstance(v, float) and math.isnan(v) else v for k, v in metrics.items()}
+    result["metrics"][split] = {**clean, "git_sha": sha}
+    write_json(result, path / "result.json")
+
+    store = Path(cfg.work_dir).resolve() / "mlruns"
+    store.mkdir(parents=True, exist_ok=True)
+    mlflow.set_tracking_uri(f"sqlite:///{store / 'mlflow.db'}")
+    mlflow.set_experiment(f"feedrec-{cfg.profile}")
+    with mlflow.start_run(run_name=f"{path.name}-{split}"):
+        mlflow.log_params({**result["meta"], "split": split, "git_sha": sha})
+        mlflow.log_metrics({k: v for k, v in clean.items() if v is not None})
