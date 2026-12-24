@@ -113,3 +113,13 @@ def test_ranker_learns_and_roundtrips(cfg, feats, pipe, tmp_path):
     np.testing.assert_array_equal(DeepFMRanker(cfg, pipe).load(tmp_path).predict(v), p)
     with pytest.raises(FileNotFoundError, match="stage=valid"):
         DeepFMRanker(cfg, pipe).load(tmp_path / "none")
+
+
+def test_t4_uses_fp16_not_emulated_bf16(monkeypatch):
+    monkeypatch.setattr(torch.cuda, "is_bf16_supported", lambda including_emulation=True: including_emulation)
+    assert trainer._amp_dtype(torch.device("cuda")) == torch.float16
+
+
+def test_scaler_state_from_other_gpu_type():
+    """在支持 bf16 的卡上存的检查点没有 scaler 状态，换到 T4 续训不应报错"""
+    trainer._restore_scaler(torch.amp.GradScaler("cpu", enabled=True), {})

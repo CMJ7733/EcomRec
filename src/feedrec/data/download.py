@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import tarfile
 from pathlib import Path
@@ -10,6 +11,7 @@ import requests
 from tqdm.auto import tqdm
 
 from feedrec.data.schema import FORBIDDEN_FILE_PREFIX
+from feedrec.utils.io import write_json
 from feedrec.utils.logger import get_logger
 
 log = get_logger(__name__)
@@ -69,3 +71,17 @@ def extract(tar: Path, dest: Path) -> None:
     with tarfile.open(tar) as t:
         members = [m for m in t.getmembers() if not Path(m.name).name.startswith(FORBIDDEN_FILE_PREFIX)]
         t.extractall(dest, members=members, filter="data")
+
+
+def fetch_all(raw_dir: Path, files: dict[str, tuple[str, str]] = FILES) -> None:
+    """下载、校验并解压。全部完成后写标记，重跑时直接跳过"""
+    raw_dir = Path(raw_dir)
+    marker, want = raw_dir / "done.json", {name: md5 for name, (_, md5) in files.items()}
+    if marker.exists() and json.loads(marker.read_text(encoding="utf-8")) == want:
+        log.info("原始数据已就绪，跳过下载")
+        return
+    for name, (url, md5) in files.items():
+        download(url, raw_dir / name, md5)
+        if name.endswith(".tar.gz"):
+            extract(raw_dir / name, raw_dir)
+    write_json(want, marker)

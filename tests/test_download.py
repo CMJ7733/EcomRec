@@ -8,7 +8,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 
-from feedrec.data.download import download, extract
+from feedrec.data.download import download, extract, fetch_all
 
 BODY = bytes(range(256)) * 5000
 MD5 = hashlib.md5(BODY).hexdigest()
@@ -81,3 +81,21 @@ def test_extract_skips_forbidden(tmp_path):
             t.addfile(info, io.BytesIO(b"a\n1"))
     extract(tar, tmp_path / "out")
     assert [p.name for p in (tmp_path / "out").rglob("*.csv")] == ["log_x.csv"]
+
+
+def test_fetch_all_skips_everything_when_done(server, tmp_path):
+    """重跑时不应再对 Drive 上数 GB 的文件做校验和解压"""
+    tar = tmp_path / "src.tar.gz"
+    with tarfile.open(tar, "w:gz") as t:
+        info = tarfile.TarInfo("K/a.csv")
+        info.size = 1
+        t.addfile(info, io.BytesIO(b"1"))
+    raw = tmp_path / "raw"
+    raw.mkdir()
+    (raw / "x.tar.gz").write_bytes(tar.read_bytes())
+    files = {"x.tar.gz": ("http://unused", hashlib.md5(tar.read_bytes()).hexdigest()), "f": (server.url, MD5)}
+    fetch_all(raw, files)
+    assert (raw / "K/a.csv").exists() and len(server.ranges) == 1
+    (raw / "f").write_bytes(b"")  # 若再次校验就会重新下载
+    fetch_all(raw, files)
+    assert len(server.ranges) == 1

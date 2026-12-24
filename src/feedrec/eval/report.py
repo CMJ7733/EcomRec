@@ -6,10 +6,10 @@ import math
 import numpy as np
 from omegaconf import DictConfig
 
-from feedrec.config import config_hash
 from feedrec.eval.bootstrap import CI, bootstrap_diff, bootstrap_gauc
 from feedrec.eval.rank_metrics import per_user_auc
-from feedrec.eval.results import is_done, load_predictions, load_result, run_dir
+from feedrec.eval.results import is_done, load_predictions, load_result, run_dir, run_hash
+from feedrec.features.store import load_manifest
 
 TEST_SPLITS = {"test_biased": "普通流量（有偏）", "test_random": "随机流量（无偏）"}
 TARGET_NAMES = {"is_click": "点击", "long_view": "长播", "is_like": "点赞", "is_skip": "秒滑"}
@@ -32,6 +32,13 @@ def collect_report(cfg: DictConfig, split: str, models: list[str], baseline: str
     if len(shas) > 1:
         raise ValueError(f"结果来自不同的代码提交，不能放在同一张表：{sorted(shas)}")
 
+    train_shas = {}
+    for m in models:
+        shas_m = {r["metrics"].get("valid", {}).get("git_sha") for (name, *_), r in results.items() if name == m}
+        if len(shas_m) > 1:
+            raise ValueError(f"{m} 的各次训练来自不同提交：{sorted(map(str, shas_m))}，请删除旧运行后重训")
+        train_shas[m] = shas_m.pop()
+
     tables = {}
     for target in cfg.targets:
         per_seed = {}
@@ -49,7 +56,9 @@ def collect_report(cfg: DictConfig, split: str, models: list[str], baseline: str
         tables[target] = rows
     return {
         "split": split, "baseline": baseline, "seeds": list(cfg.seeds), "n_boot": cfg.n_boot,
-        "config_hash": config_hash(cfg), "git_sha": shas.pop(), "tables": tables,
+        "features": load_manifest(cfg)["build_id"], "git_sha": shas.pop(),
+        "runs": {m: {"hash": run_hash(cfg, m), "train_sha": train_shas[m]} for m in models},
+        "tables": tables,
     }
 
 
@@ -81,9 +90,11 @@ def render(report: dict) -> str:
             nums = " | ".join(_num(r[k]) for k in ("gauc_user", "auc", "logloss", "valid_user_ratio"))
             lines.append(f"| {r['model']} | {_ci(r['gauc'])} | {nums} | {_diff(r['diff'])} |")
         lines.append("")
+    runs = "；".join(f"{m} `{r['hash']}`@`{r['train_sha']}`" for m, r in report["runs"].items())
     lines.append(
         f"基线：{report['baseline']}；种子：{', '.join(map(str, report['seeds']))}；"
-        f"按用户 bootstrap {report['n_boot']} 次；配置 `{report['config_hash']}`；提交 `{report['git_sha']}`")
+        f"按用户 bootstrap {report['n_boot']} 次；特征 `{report['features']}`；"
+        f"测试提交 `{report['git_sha']}`。运行标识与训练提交：{runs}")
     return "\n".join(lines) + "\n"
 
 

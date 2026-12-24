@@ -1,19 +1,13 @@
 from __future__ import annotations
 
-from feedrec.config import config_hash, load_config
+from feedrec.config import digest, load_config
 
 
 def test_override_and_hash():
     a, b = load_config("smoke"), load_config("smoke", ["lgb.num_leaves=7"])
     assert b.lgb.num_leaves == 7
-    assert config_hash(a) != config_hash(b)
-    assert len(config_hash(a)) == 12
-
-
-def test_hash_ignores_paths():
-    a = load_config("smoke")
-    b = load_config("smoke", ["work_dir=/other", "local_cache=/tmp/x"])
-    assert config_hash(a) == config_hash(b)
+    assert digest(a.lgb) != digest(b.lgb) and digest(a.deepfm) == digest(b.deepfm)
+    assert len(digest(a)) == 12
 
 
 def test_pure_split_dates():

@@ -7,10 +7,10 @@
 from __future__ import annotations
 
 import sys
-from pathlib import Path
 
 from feedrec.config import parse_cli
 from feedrec.features.pipeline import FeaturePipeline
+from feedrec.features.store import feature_dir, load_manifest
 from feedrec.quality.contracts import require_locked
 from feedrec.rank.run import feature_loader, run_one
 
@@ -18,7 +18,8 @@ from feedrec.rank.run import feature_loader, run_one
 def main() -> None:
     cfg, args = parse_cli(sys.argv[1:])
     require_locked(cfg)
-    pipe = FeaturePipeline.load(Path(cfg.work_dir) / "features" / "pipeline")
+    load_manifest(cfg)
+    pipe = FeaturePipeline.load(feature_dir(cfg) / "pipeline")
     load_split = feature_loader(cfg)
     for target in cfg.targets:
         for seed in cfg.seeds:

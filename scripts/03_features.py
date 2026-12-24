@@ -11,6 +11,7 @@ from feedrec.data.labels import add_labels
 from feedrec.data.schema import TARGETS
 from feedrec.data.split import assign_split
 from feedrec.features.pipeline import INPUT_COLUMNS, build_pipeline
+from feedrec.features.store import feature_dir, fingerprint, write_manifest
 from feedrec.quality.contracts import (
     check_feature_columns,
     check_parity,
@@ -43,12 +44,14 @@ def main() -> None:
     check_parity(pipe, sample)
     log.info("数据契约全部通过")
 
-    out = work / "features"
+    out = feature_dir(cfg)
+    (out / "manifest.json").unlink(missing_ok=True)  # 重建期间视为不完整
     pipe.save(out / "pipeline")
     for name, (split, rand) in OUTPUTS.items():
         rows = df.filter((pl.col("split") == split) & (pl.col("is_rand") == rand))
         write_parquet(pipe.transform(rows.select(*INPUT_COLUMNS, "time_ms", *TARGETS)), out / f"{name}.parquet")
         log.info(f"{name}：{rows.height:,} 条")
+    write_manifest(cfg, fingerprint(out))
 
 
 if __name__ == "__main__":

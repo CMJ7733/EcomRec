@@ -19,7 +19,7 @@ class DataContractViolation(Exception):  # noqa: N818
 
 
 def require_locked(cfg: DictConfig) -> None:
-    if not cfg.split_locked or not cfg.single_column_tabs:
+    if not cfg.split_locked or cfg.single_column_tabs is None:
         raise DataContractViolation(
             "切分或单列 tab 尚未锁定：请先运行 02_audit.py，人工确认审计结果后更新配置"
         )

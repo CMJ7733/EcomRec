@@ -10,7 +10,7 @@ from pathlib import Path
 import polars as pl
 from omegaconf import DictConfig
 
-from feedrec.config import config_hash
+from feedrec.config import digest
 from feedrec.eval.rank_metrics import (
     compute_auc,
     compute_logloss,
@@ -18,6 +18,7 @@ from feedrec.eval.rank_metrics import (
     per_user_auc,
     valid_user_ratio,
 )
+from feedrec.features.store import load_manifest
 from feedrec.utils.io import write_json, write_parquet
 from feedrec.utils.logger import get_logger
 
@@ -34,8 +35,13 @@ def git_sha(repo: Path = REPO_ROOT) -> str:
         "-dirty" if git("status", "--porcelain", "--untracked-files=no") else "")
 
 
+def run_hash(cfg: DictConfig, model: str) -> str:
+    """只包含影响该模型的内容：特征构建与它自己的超参数。调一个模型不会作废其他模型"""
+    return digest({"features": load_manifest(cfg)["build_id"], "params": cfg.get(model)})
+
+
 def run_dir(cfg: DictConfig, model: str, target: str, seed: int) -> Path:
-    return Path(cfg.work_dir) / "runs" / f"{model}-{target}-s{seed}-{config_hash(cfg)}"
+    return Path(cfg.work_dir) / "runs" / f"{model}-{target}-s{seed}-{run_hash(cfg, model)}"
 
 
 def save_predictions(path: Path, split: str, pred: pl.DataFrame) -> None:
@@ -70,7 +76,7 @@ def is_done(path: Path, split: str) -> bool:
 def save_run(cfg: DictConfig, path: Path, meta: dict, split: str, metrics: dict[str, float]) -> None:
     """追加某个切分的指标。每个切分单独记录提交号，因为训练与测试是分两次运行的"""
     sha = git_sha()
-    result = load_result(path) or {"meta": {**meta, "config_hash": config_hash(cfg)}, "metrics": {}}
+    result = load_result(path) or {"meta": {**meta, "run_hash": path.name.rsplit("-", 1)[-1]}, "metrics": {}}
     clean = {k: None if isinstance(v, float) and math.isnan(v) else v for k, v in metrics.items()}
     result["metrics"][split] = {**clean, "git_sha": sha}
     write_json(result, path / "result.json")

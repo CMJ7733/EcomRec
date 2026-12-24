@@ -32,12 +32,14 @@ make smoke    # 合成数据跑通 01–05 全链路
 00_download → raw/          官方 CSV（跳过 video_features_statistic*）
 01_prepare  → interim/      log / users / videos.parquet
 02_audit    → reports/      人工确认后在 configs/pure.yaml 设 single_column_tabs 和 split_locked
-03_features → features/     先过四项数据契约，再写 train / valid / test_biased / test_random
+03_features → features/<配置指纹>/  先过四项数据契约，再写 train / valid / test_biased / test_random，最后写 manifest.json
 04_train    → runs/         stage=valid 训练；stage=test 只预测
 05_report   → reports/      只读测试集结果
 ```
 
 产物都在 `cfg.work_dir` 下（Colab 上为 Drive）。所有写入都是原子的，已完成的运行会跳过。
+
+运行目录名包含特征内容指纹和该模型自己的超参数：特征重建后内容有变，或该模型参数有变，才会重训。改了模型代码但参数没变时不会自动重训，需手动删除对应的 `runs/` 目录。做特征消融时，`03_features.py` 与 `04_train.py` 要用相同的覆盖参数。
 
 ## 不可破坏的约定
 

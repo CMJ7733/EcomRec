@@ -493,13 +493,13 @@ Colab notebook 单元，每个单元只调用脚本：
 
 ### Task 14: 真实数据运行（需要用户操作 Colab）
 
-- [ ] **Step 1（用户）**：运行 notebook 单元 1–4，交回 `audit_pure.json`
+- [ ] **Step 1（用户，CPU 运行时）**：运行 notebook 第 1–4 步，交回 `audit_pure.json`
 - [ ] **Step 2**：审查审计结果并与用户确认
-  - `detected_single_tabs` 写入 `configs/pure.yaml`
+  - `detected_single_tabs` 写入 `configs/pure.yaml`（确认没有单列时写 `[]`）
   - 普通流量测试段 `long_view` 的有效用户占比低于 20% 时，提出调整切分日期；调整原因写入设计文档 4.1
   - 确认后设 `split_locked: true`，提交并推送
-- [ ] **Step 3（用户）**：更新 `COMMIT`，运行单元 5–6，交回验证结果与消耗的计算单元
-- [ ] **Step 4**：检查验证结果。任一模型 `long_view` GAUC 不高于 0.5，或 LightGBM 不如热度，先用 superpowers:systematic-debugging 排查，不进入测试
-- [ ] **Step 5（用户）**：用 `features.use_user_table=false` 额外跑一次 LightGBM `stage=valid`，作为用户表泄露风险的消融
-- [ ] **Step 6（用户）**：运行单元 7–8，测试集只跑这一次，交回 `reports/`
+- [ ] **Step 3（用户，CPU 运行时）**：更新 `COMMIT`，运行第 1、2、5、6 步，含去掉用户表的消融
+- [ ] **Step 4（用户，GPU 运行时）**：重跑第 1、2 步后运行第 7 步，交回验证指标与消耗的计算单元
+- [ ] **Step 5**：检查验证结果。任一模型 `long_view` GAUC 不高于 0.5，或 LightGBM 不如热度，先用 superpowers:systematic-debugging 排查，不进入测试
+- [ ] **Step 6（用户）**：运行第 8、9 步，测试集只跑这一次，交回 `reports/`
 - [ ] **Step 7**：提交报告，更新 README，写三条以内的结论和局限；用实测消耗估算 M2 的算力

@@ -11,6 +11,7 @@ from feedrec.config import load_config
 from feedrec.eval import results
 from feedrec.eval.report import render_report
 from feedrec.eval.results import evaluate, git_sha, is_done, run_dir, save_predictions, save_run
+from feedrec.features.store import write_manifest
 
 MODELS = ["popularity", "good"]
 
@@ -31,7 +32,10 @@ def _write(cfg, model, target, seed, noise, split="test_biased", y=None):
 def cfg(tmp_path, monkeypatch):
     monkeypatch.setattr(results, "git_sha", lambda: "abc1234")
     c = load_config("smoke", [f"work_dir={tmp_path}", "targets=[long_view]"])
+    write_manifest(c, "build0")
     for seed in c.seeds:
+        for m in MODELS:
+            _write(c, m, "long_view", seed, noise=0.2, split="valid")
         _write(c, "popularity", "long_view", seed, noise=2.0)
         _write(c, "good", "long_view", seed, noise=0.2)
     return c
@@ -50,6 +54,7 @@ def test_report_content(cfg):
 
 def test_insignificant_difference_is_flagged(cfg):
     for seed in cfg.seeds:
+        _write(cfg, "same", "long_view", seed, noise=2.0, split="valid")
         _write(cfg, "same", "long_view", seed, noise=2.0)
     assert "无显著差异" in render_report(cfg, "test_biased", ["popularity", "same"], "popularity")
 
@@ -107,4 +112,25 @@ def test_mlflow_failure_does_not_lose_results(tmp_path, monkeypatch):
 
     monkeypatch.setattr(mlflow, "set_experiment", boom)
     c = load_config("smoke", [f"work_dir={tmp_path}"])
+    write_manifest(c, "build0")
     assert is_done(_write(c, "good", "long_view", 42, 0.2), "test_biased")
+
+
+def test_model_trained_on_mixed_commits_rejected(cfg, monkeypatch):
+    monkeypatch.setattr(results, "git_sha", lambda: "old0000")
+    _write(cfg, "good", "long_view", 42, 0.2, split="valid")
+    with pytest.raises(ValueError, match="good.*训练"):
+        render_report(cfg, "test_biased", MODELS, "popularity")
+
+
+def test_training_commit_is_shown(cfg, monkeypatch):
+    monkeypatch.setattr(results, "git_sha", lambda: "old0000")
+    for seed in cfg.seeds:
+        _write(cfg, "good", "long_view", seed, 0.2, split="valid")
+    assert "old0000" in render_report(cfg, "test_biased", MODELS, "popularity")
+
+
+def test_tuning_one_model_keeps_other_runs(cfg):
+    tuned = load_config("smoke", [f"work_dir={cfg.work_dir}", "lgb.num_leaves=7", "n_boot=9", "seeds=[1]"])
+    assert run_dir(tuned, "deepfm", "long_view", 42) == run_dir(cfg, "deepfm", "long_view", 42)
+    assert run_dir(tuned, "lgb", "long_view", 42) != run_dir(cfg, "lgb", "long_view", 42)

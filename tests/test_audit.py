@@ -39,5 +39,6 @@ def test_tab_detection_ignores_test_period(log, cfg, result):
 
 def test_serializable_and_rendered(result):
     json.dumps(result)
-    md = render_audit(result)
+    md = render_audit(result | {"cleaning": {"duplicates": 5, "date_mismatch": 2}})
+    assert "date_mismatch" in md
     assert "gauc_user_ratio" not in md and "可计算 GAUC 的用户占比" in md

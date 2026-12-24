@@ -5,15 +5,12 @@ import sys
 from pathlib import Path
 
 from feedrec.config import parse_cli
-from feedrec.data.download import FILES, download, extract
+from feedrec.data.download import fetch_all
 
 
 def main() -> None:
     cfg, _ = parse_cli(sys.argv[1:])
-    raw = Path(cfg.work_dir) / "raw"
-    for name, (url, md5) in FILES.items():
-        download(url, raw / name, md5)
-    extract(raw / "KuaiRand-Pure.tar.gz", raw)
+    fetch_all(Path(cfg.work_dir) / "raw")
 
 
 if __name__ == "__main__":

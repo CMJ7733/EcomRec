@@ -71,6 +71,7 @@ def render_audit(result: dict) -> str:
     return "\n\n".join([
         "# 数据审计", f"单列 tab（自动识别，需人工确认）：{result['detected_single_tabs']}",
         f"各切分时间不重叠：{'是' if result['temporal_disjoint'] else '**否**'}",
+        f"清洗时删除的行数：{result.get('cleaning', '未提供')}",
         "## 评估覆盖", _table(result["coverage"]),
         "## tab 界面类型", _table(result["tabs"]),
         "## 每日流量", _table(result["daily"]),

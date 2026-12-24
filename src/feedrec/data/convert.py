@@ -12,9 +12,15 @@ from feedrec.utils.logger import get_logger
 log = get_logger(__name__)
 
 
+# 缺任何一列都无法使用的字段
+_REQUIRED = ("user_id", "video_id", "date", "hourmin", "time_ms", "is_click", "is_like", "is_hate",
+             "long_view", "play_time_ms", "duration_ms", "is_rand", "tab")
+_MAX_BAD_RATIO = 0.01
+
+
 def _to_int(col: str) -> pl.Expr:
-    """部分整数列在 CSV 中带小数点或为空"""
-    return pl.col(col).cast(pl.Float64, strict=False).cast(pl.Int64)
+    """整数列在 CSV 中可能带小数点、为空或写作 nan"""
+    return pl.col(col).cast(pl.Float64, strict=False).fill_nan(None).cast(pl.Int64)
 
 
 def _load_log(data_dir: Path) -> tuple[pl.DataFrame, dict[str, int]]:
@@ -22,19 +28,33 @@ def _load_log(data_dir: Path) -> tuple[pl.DataFrame, dict[str, int]]:
     if not files:
         raise FileNotFoundError(f"{data_dir} 下没有日志文件，请先运行 scripts/00_download.py")
     df = pl.concat([
-        pl.read_csv(f, columns=list(schema.LOG_COLUMNS)).select(
-            pl.col(schema.LOG_COLUMNS).cast(pl.Int64)
+        pl.read_csv(f, columns=list(schema.LOG_COLUMNS), infer_schema=False).select(
+            _to_int(c) for c in schema.LOG_COLUMNS
         ) for f in files
     ])
+    stats, total = {}, df.height
+
+    def keep(name: str, frame: pl.DataFrame, cond: pl.Expr) -> pl.DataFrame:
+        kept = frame.filter(cond)
+        stats[name] = frame.height - kept.height
+        if name in ("missing", "date_mismatch") and stats[name] > _MAX_BAD_RATIO * total:
+            examples = frame.filter(~cond).head(5).select("date", "hourmin", "time_ms").to_dicts()
+            raise ValueError(f"{name} 有 {stats[name]:,} / {total:,} 行，说明对数据格式的假设有误，示例：{examples}")
+        return kept
+
     unique = df.unique()
-    clean = unique.filter(pl.col("duration_ms") > 0)
-    stats = {"duplicates": df.height - unique.height, "bad_duration": unique.height - clean.height}
-    clean = clean.with_columns(
-        date=pl.col("date").cast(pl.Utf8).str.to_date("%Y%m%d"),
+    stats["duplicates"] = df.height - unique.height
+    df = keep("missing", unique, pl.all_horizontal(pl.col(_REQUIRED).is_not_null()))
+    df = df.with_columns(day=pl.col("date").cast(pl.Utf8).str.to_date("%Y%m%d"))
+    # date 与 time_ms（北京时间）不一致的行会让切分在时间上重叠
+    cst_day = pl.from_epoch(pl.col("time_ms") + 8 * 3_600_000, time_unit="ms").dt.date()
+    df = keep("date_mismatch", df, cst_day == pl.col("day"))
+    df = keep("bad_duration", df, pl.col("duration_ms") > 0)
+    return df.with_columns(
+        date=pl.col("day"),
         hour=pl.col("hourmin") // 100,
         play_time_ms=pl.col("play_time_ms").clip(lower_bound=0),
-    ).drop("hourmin").sort("time_ms", "user_id", "video_id")
-    return clean, stats
+    ).drop("hourmin", "day").sort("time_ms", "user_id", "video_id"), stats
 
 
 def _load_videos(raw_dir: Path, data_dir: Path) -> pl.DataFrame:
@@ -73,5 +93,5 @@ def convert_raw(raw_dir: Path, interim_dir: Path) -> dict[str, int]:
     write_parquet(logs, interim_dir / "log.parquet")
     write_parquet(users, interim_dir / "users.parquet")
     write_parquet(_load_videos(raw_dir, data_dir), interim_dir / "videos.parquet")
-    log.info(f"转换完成：{logs.height:,} 条曝光；去重 {stats['duplicates']}，时长异常 {stats['bad_duration']}")
+    log.info(f"转换完成：{logs.height:,} 条曝光；清洗计数 {stats}")
     return stats

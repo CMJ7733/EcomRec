@@ -44,7 +44,14 @@ def to_tensors(df: pl.DataFrame, dense: list[str], sparse: list[str], target: st
 def _amp_dtype(device: torch.device) -> torch.dtype | None:
     if device.type != "cuda":
         return None
-    return torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
+    # T4 只能模拟 bf16，比 fp16 慢
+    return torch.bfloat16 if torch.cuda.is_bf16_supported(including_emulation=False) else torch.float16
+
+
+def _restore_scaler(scaler: torch.amp.GradScaler, state: dict) -> None:
+    """检查点可能来自使用 bf16 的卡，此时没有 scaler 状态，用初始值即可"""
+    if state:
+        scaler.load_state_dict(state)
 
 
 def predict(model: nn.Module, data: TensorData, batch_size: int) -> np.ndarray:
@@ -96,7 +103,7 @@ def train_model(
     if ckpt := _load_checkpoint(ckpt_path, device):
         model.load_state_dict(ckpt["model"])
         opt.load_state_dict(ckpt["opt"])
-        scaler.load_state_dict(ckpt["scaler"])
+        _restore_scaler(scaler, ckpt["scaler"])
         history, best_state = ckpt["history"], ckpt["best_state"]
         best, bad, start = ckpt["best"], ckpt["bad"], ckpt["epoch"]
         torch.set_rng_state(ckpt["rng"]["cpu"].cpu())
