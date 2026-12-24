@@ -96,3 +96,15 @@ def test_git_sha_marks_dirty(tmp_path):
     assert not git_sha(tmp_path).endswith("-dirty")
     (tmp_path / "f").write_text("2")
     assert git_sha(tmp_path).endswith("-dirty")
+
+
+def test_mlflow_failure_does_not_lose_results(tmp_path, monkeypatch):
+    """Drive 上的 SQLite 可能被锁；MLflow 只是副本，不能让已算完的结果中断流程"""
+    import mlflow
+
+    def boom(*a, **k):
+        raise OSError("database is locked")
+
+    monkeypatch.setattr(mlflow, "set_experiment", boom)
+    c = load_config("smoke", [f"work_dir={tmp_path}"])
+    assert is_done(_write(c, "good", "long_view", 42, 0.2), "test_biased")

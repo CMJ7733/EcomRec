@@ -19,6 +19,9 @@ from feedrec.eval.rank_metrics import (
     valid_user_ratio,
 )
 from feedrec.utils.io import write_json, write_parquet
+from feedrec.utils.logger import get_logger
+
+log = get_logger(__name__)
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
@@ -72,6 +75,13 @@ def save_run(cfg: DictConfig, path: Path, meta: dict, split: str, metrics: dict[
     result["metrics"][split] = {**clean, "git_sha": sha}
     write_json(result, path / "result.json")
 
+    try:
+        _log_mlflow(cfg, f"{path.name}-{split}", {**result["meta"], "split": split, "git_sha": sha}, clean)
+    except Exception as e:  # result.json 才是准绳，MLflow 只是便于浏览的副本
+        log.warning(f"MLflow 记录失败，结果已保存在 {path}：{e}")
+
+
+def _log_mlflow(cfg: DictConfig, name: str, params: dict, metrics: dict) -> None:
     os.environ.setdefault("MLFLOW_DISABLE_TELEMETRY", "true")  # 必须在导入 mlflow 之前
     import mlflow
 
@@ -79,6 +89,6 @@ def save_run(cfg: DictConfig, path: Path, meta: dict, split: str, metrics: dict[
     store.mkdir(parents=True, exist_ok=True)
     mlflow.set_tracking_uri(f"sqlite:///{store / 'mlflow.db'}")
     mlflow.set_experiment(f"feedrec-{cfg.profile}")
-    with mlflow.start_run(run_name=f"{path.name}-{split}"):
-        mlflow.log_params({**result["meta"], "split": split, "git_sha": sha})
-        mlflow.log_metrics({k: v for k, v in clean.items() if v is not None})
+    with mlflow.start_run(run_name=name):
+        mlflow.log_params(params)
+        mlflow.log_metrics({k: v for k, v in metrics.items() if v is not None})
