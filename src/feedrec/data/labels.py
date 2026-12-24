@@ -4,33 +4,23 @@ from __future__ import annotations
 import polars as pl
 
 
-def _valid_play() -> pl.Expr:
-    """官方有效播放定义"""
-    play, dur = pl.col("play_time_ms"), pl.col("duration_ms")
-    return pl.when(dur <= 7000).then(play >= dur).otherwise(play > 7000)
+def tab_profile(log: pl.DataFrame) -> pl.DataFrame:
+    """每个 tab 未点击的曝光中有播放的比例。
 
-
-def click_rule_agreement(log: pl.DataFrame) -> pl.DataFrame:
-    """每个 tab 的点击与有效播放互为条件的概率。
-
-    不用总体一致率：点击率低的双列 tab 大多数行都是"未点击、未播放"，总体上也会显得一致。
+    单列自动播放，未点击（未达到有效播放）的曝光也有播放时长；双列不点击就没有播放。
+    不用"点击是否满足有效播放公式"判断：真实数据的单列 tab 中约 3% 的点击播放很短，界限不清。
     """
-    click = pl.col("is_click") == 1
     return log.group_by("tab").agg(
-        n=pl.len(),
-        p_valid_given_click=_valid_play().filter(click).mean(),
-        p_click_given_valid=click.filter(_valid_play()).mean(),
+        n=pl.len(), click_rate=pl.col("is_click").mean(),
+        p_play_given_unclicked=(pl.col("play_time_ms") > 0).filter(pl.col("is_click") == 0).mean(),
     ).sort("tab")
 
 
 def detect_single_column_tabs(
-    log: pl.DataFrame, min_rows: int = 1000, threshold: float = 0.99
+    log: pl.DataFrame, min_rows: int = 1000, threshold: float = 0.8
 ) -> list[int]:
-    """单列界面的 is_click 就是有效播放，两个条件概率都应接近 1"""
-    return click_rule_agreement(log).filter(
-        (pl.col("n") >= min_rows)
-        & (pl.col("p_valid_given_click") >= threshold)
-        & (pl.col("p_click_given_valid") >= threshold)
+    return tab_profile(log).filter(
+        (pl.col("n") >= min_rows) & (pl.col("p_play_given_unclicked") >= threshold)
     )["tab"].to_list()
 
 

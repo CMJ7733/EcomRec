@@ -3,7 +3,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from feedrec.eval.rank_metrics import gauc, per_user_auc
+from feedrec.eval.rank_metrics import gauc, user_day_auc
 from feedrec.rank.lgb import LGBRanker
 from feedrec.rank.popularity import PopularityRanker
 
@@ -14,7 +14,7 @@ def lgbm(cfg, feats, pipe):
 
 
 def _gauc(df, score):
-    return gauc(per_user_auc(df["long_view"].to_numpy(), score, df["user_id"].to_numpy()))
+    return gauc(user_day_auc(df["long_view"].to_numpy(), score, df["user_id"].to_numpy(), df["date"].to_numpy()))
 
 
 def test_popularity_recovers_probability(cfg, feats, pipe):

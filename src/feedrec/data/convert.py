@@ -45,14 +45,15 @@ def _load_log(data_dir: Path) -> tuple[pl.DataFrame, dict[str, int]]:
     unique = df.unique()
     stats["duplicates"] = df.height - unique.height
     df = keep("missing", unique, pl.all_horizontal(pl.col(_REQUIRED).is_not_null()))
-    df = df.with_columns(day=pl.col("date").cast(pl.Utf8).str.to_date("%Y%m%d"))
-    # date 与 time_ms（北京时间）不一致的行会让切分在时间上重叠
-    cst_day = pl.from_epoch(pl.col("time_ms") + 8 * 3_600_000, time_unit="ms").dt.date()
-    df = keep("date_mismatch", df, cst_day == pl.col("day"))
+    # 官方 date / hourmin 比曝光时刻略晚，零点前后会差一天，因此日期和小时一律由 time_ms（北京时间）得出
+    cst = pl.from_epoch(pl.col("time_ms") + 8 * 3_600_000, time_unit="ms")
+    df = df.with_columns(day=cst.dt.date(), hour=cst.dt.hour().cast(pl.Int64))
+    gap = (pl.col("date").cast(pl.Utf8).str.to_date("%Y%m%d") - pl.col("day")).dt.total_days()
+    df = keep("date_mismatch", df, gap.is_between(0, 1))
+    # Pure 中时长为 0 的全部是图文作品，没有时长可言
     df = keep("bad_duration", df, pl.col("duration_ms") > 0)
     return df.with_columns(
         date=pl.col("day"),
-        hour=pl.col("hourmin") // 100,
         play_time_ms=pl.col("play_time_ms").clip(lower_bound=0),
     ).drop("hourmin", "day").sort("time_ms", "user_id", "video_id"), stats
 

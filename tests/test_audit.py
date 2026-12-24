@@ -22,8 +22,9 @@ def test_audit_detects_tabs_and_covers_days(result):
 
 def test_coverage_matches_manual(result, log):
     test = log.filter((pl.col("date") >= date(2022, 4, 30)) & (pl.col("is_rand") == 0))
-    per_user = test.group_by("user_id").agg(m=pl.col("long_view").mean())
-    want = per_user.filter((pl.col("m") > 0) & (pl.col("m") < 1)).height / per_user.height
+    groups = test.group_by("user_id", "date").agg(m=pl.col("long_view").mean())
+    valid = groups.filter((pl.col("m") > 0) & (pl.col("m") < 1))["user_id"].n_unique()
+    want = valid / test["user_id"].n_unique()
     row = next(r for r in result["coverage"]
                if r["split"] == "test" and r["is_rand"] == 0 and r["target"] == "long_view")
     assert row["gauc_user_ratio"] == pytest.approx(want)

@@ -7,7 +7,7 @@ import numpy as np
 from omegaconf import DictConfig
 
 from feedrec.eval.bootstrap import CI, bootstrap_diff, bootstrap_gauc
-from feedrec.eval.rank_metrics import per_user_auc
+from feedrec.eval.rank_metrics import user_day_auc
 from feedrec.eval.results import is_done, load_predictions, load_result, run_dir, run_hash
 from feedrec.features.store import load_manifest
 
@@ -44,14 +44,14 @@ def collect_report(cfg: DictConfig, split: str, models: list[str], baseline: str
         per_seed = {}
         for m in models:
             preds = [load_predictions(runs[m, target, s], split) for s in cfg.seeds]
-            per_seed[m] = [per_user_auc(*(p[c].to_numpy() for c in ("y", "score", "user_id"))) for p in preds]
+            per_seed[m] = [user_day_auc(*(p[c].to_numpy() for c in ("y", "score", "user_id", "date"))) for p in preds]
         rows = []
         for m in models:
             res = [results[m, target, s] for s in cfg.seeds]
             rows.append({
                 "model": m, "gauc": bootstrap_gauc(per_seed[m], cfg.n_boot),
                 "diff": None if m == baseline else bootstrap_diff(per_seed[m], per_seed[baseline], cfg.n_boot),
-                **{k: _mean(res, split, k) for k in ("gauc_user", "auc", "logloss", "valid_user_ratio")},
+                **{k: _mean(res, split, k) for k in ("gauc_group", "auc", "logloss", "valid_user_ratio")},
             })
         tables[target] = rows
     return {
@@ -84,13 +84,14 @@ def render(report: dict) -> str:
     lines = [f"## {TEST_SPLITS[split]}：`{split}`", ""]
     for target, rows in report["tables"].items():
         lines += [f"### {TARGET_NAMES[target]}", "",
-                  "| 模型 | GAUC（95% CI） | 用户等权 GAUC | AUC | LogLoss | 有效用户占比 | 相对基线 GAUC（95% CI） |",
+                  "| 模型 | GAUC（95% CI） | 组等权 GAUC | AUC | LogLoss | 有效用户占比 | 相对基线 GAUC（95% CI） |",
                   "|---|---|---|---|---|---|---|"]
         for r in rows:
-            nums = " | ".join(_num(r[k]) for k in ("gauc_user", "auc", "logloss", "valid_user_ratio"))
+            nums = " | ".join(_num(r[k]) for k in ("gauc_group", "auc", "logloss", "valid_user_ratio"))
             lines.append(f"| {r['model']} | {_ci(r['gauc'])} | {nums} | {_diff(r['diff'])} |")
         lines.append("")
     runs = "；".join(f"{m} `{r['hash']}`@`{r['train_sha']}`" for m, r in report["runs"].items())
+    lines.append("GAUC 按（用户，天）分组、按曝光加权；有效用户指至少有一天同时含正负样本的用户。\n")
     lines.append(
         f"基线：{report['baseline']}；种子：{', '.join(map(str, report['seeds']))}；"
         f"按用户 bootstrap {report['n_boot']} 次；特征 `{report['features']}`；"

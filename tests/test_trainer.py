@@ -5,7 +5,7 @@ import polars as pl
 import pytest
 import torch
 
-from feedrec.eval.rank_metrics import gauc, per_user_auc
+from feedrec.eval.rank_metrics import gauc, user_day_auc
 from feedrec.rank import trainer
 from feedrec.rank.deepfm import DeepFM
 from feedrec.rank.trainer import DeepFMRanker, to_tensors, train_model
@@ -107,7 +107,7 @@ def test_ranker_learns_and_roundtrips(cfg, feats, pipe, tmp_path):
     p = r.predict(feats["valid"])
     v = feats["valid"]
     assert 0 <= p.min() and p.max() <= 1
-    assert gauc(per_user_auc(v["long_view"].to_numpy(), p, v["user_id"].to_numpy())) > 0.55
+    assert gauc(user_day_auc(v["long_view"].to_numpy(), p, v["user_id"].to_numpy(), v["date"].to_numpy())) > 0.55
     r.save(tmp_path)
     assert not (tmp_path / "last.pt").exists()
     np.testing.assert_array_equal(DeepFMRanker(cfg, pipe).load(tmp_path).predict(v), p)

@@ -15,7 +15,7 @@ from feedrec.eval.rank_metrics import (
     compute_auc,
     compute_logloss,
     gauc,
-    per_user_auc,
+    user_day_auc,
     valid_user_ratio,
 )
 from feedrec.features.store import load_manifest
@@ -45,8 +45,8 @@ def run_dir(cfg: DictConfig, model: str, target: str, seed: int) -> Path:
 
 
 def save_predictions(path: Path, split: str, pred: pl.DataFrame) -> None:
-    """pred 列：user_id, y, score"""
-    write_parquet(pred.select("user_id", "y", "score"), path / f"pred_{split}.parquet")
+    """pred 列：user_id, date, y, score"""
+    write_parquet(pred.select("user_id", "date", "y", "score"), path / f"pred_{split}.parquet")
 
 
 def load_predictions(path: Path, split: str) -> pl.DataFrame:
@@ -54,11 +54,11 @@ def load_predictions(path: Path, split: str) -> pl.DataFrame:
 
 
 def evaluate(pred: pl.DataFrame) -> dict[str, float]:
-    y, s, u = (pred[c].to_numpy() for c in ("y", "score", "user_id"))
-    table = per_user_auc(y, s, u)
+    y, s, u, d = (pred[c].to_numpy() for c in ("y", "score", "user_id", "date"))
+    table = user_day_auc(y, s, u, d)
     return {
-        "gauc": gauc(table), "gauc_user": gauc(table, "user"), "auc": compute_auc(y, s),
-        "logloss": compute_logloss(y, s), "valid_user_ratio": valid_user_ratio(y, u),
+        "gauc": gauc(table), "gauc_group": gauc(table, "group"), "auc": compute_auc(y, s),
+        "logloss": compute_logloss(y, s), "valid_user_ratio": valid_user_ratio(y, u, d),
         "positive_rate": float(y.mean()), "n": int(y.size),
     }
 

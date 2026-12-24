@@ -12,7 +12,7 @@ from feedrec.eval.rank_metrics import gauc
 
 def _table(auc, n=None):
     auc = np.asarray(auc, float)
-    return pl.DataFrame({"user_id": np.arange(auc.size), "auc": auc,
+    return pl.DataFrame({"user_id": np.arange(auc.size), "date": 0, "auc": auc,
                          "n": np.full(auc.size, 10) if n is None else n})
 
 
@@ -52,3 +52,11 @@ def test_diff_requires_same_users(t):
 
 def test_empty_is_nan():
     assert all(math.isnan(v) for v in bootstrap_gauc([_table([])], 10))
+
+
+def test_days_of_one_user_are_resampled_together():
+    """同一用户的多天不独立：把每行复制成 5 天后，区间宽度不应变窄"""
+    base = _table(np.random.default_rng(1).normal(0.6, 0.1, 300))
+    many = pl.concat([base.with_columns(date=pl.lit(d, dtype=pl.Int32)) for d in range(5)])
+    a, b = bootstrap_gauc([base], 2000), bootstrap_gauc([many], 2000)
+    assert b.hi - b.lo == pytest.approx(a.hi - a.lo, rel=0.1)

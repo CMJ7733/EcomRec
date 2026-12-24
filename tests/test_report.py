@@ -21,7 +21,7 @@ def _write(cfg, model, target, seed, noise, split="test_biased", y=None):
     user = np.repeat(np.arange(80), 20)
     label = rng.integers(0, 2, user.size) if y is None else y
     score = np.clip(label * 0.3 + 0.35 + np.random.default_rng(seed + 1).normal(0, noise, user.size), 0, 1)
-    pred = pl.DataFrame({"user_id": user, "y": label, "score": score})
+    pred = pl.DataFrame({"user_id": user, "date": 0, "y": label, "score": score})
     d = run_dir(cfg, model, target, seed)
     save_predictions(d, split, pred)
     save_run(cfg, d, {"model": model, "target": target, "seed": seed}, split, evaluate(pred))

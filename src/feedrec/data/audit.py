@@ -4,22 +4,22 @@ from __future__ import annotations
 import polars as pl
 from omegaconf import DictConfig
 
-from feedrec.data.labels import add_labels, click_rule_agreement, detect_single_column_tabs
+from feedrec.data.labels import add_labels, detect_single_column_tabs, tab_profile
 from feedrec.data.schema import TARGETS
 from feedrec.data.split import assign_split
 from feedrec.quality.contracts import DataContractViolation, check_temporal_disjoint
 
 
 def _coverage(df: pl.DataFrame, target: str) -> pl.DataFrame:
-    """每个切分 × 流量下，有多少用户同时含正负样本"""
+    """每个切分 × 流量下，有多少用户至少有一天同时含正负样本（GAUC 按用户×天分组）"""
     keys = ["split", "is_rand"]
-    per_user = df.filter(pl.col(target).is_not_null()).group_by(*keys, "user_id").agg(
-        n=pl.len(), pos=pl.col(target).sum()
-    )
+    per_day = df.filter(pl.col(target).is_not_null()).group_by(*keys, "user_id", "date").agg(
+        n=pl.len(), pos=pl.col(target).sum())
+    per_user = per_day.group_by(*keys, "user_id").agg(
+        pl.col("n", "pos").sum(), valid=((pl.col("pos") > 0) & (pl.col("pos") < pl.col("n"))).any())
     return per_user.group_by(keys).agg(
         impressions=pl.col("n").sum(), users=pl.len(), imp_per_user=pl.col("n").mean(),
-        positive_rate=pl.col("pos").sum() / pl.col("n").sum(),
-        gauc_user_ratio=((pl.col("pos") > 0) & (pl.col("pos") < pl.col("n"))).mean(),
+        positive_rate=pl.col("pos").sum() / pl.col("n").sum(), gauc_user_ratio=pl.col("valid").mean(),
     ).with_columns(target=pl.lit(target)).sort(keys)
 
 
@@ -41,15 +41,15 @@ def run_audit(log: pl.DataFrame, cfg: DictConfig, min_rows: int = 1000) -> dict:
     return {
         "detected_single_tabs": single_tabs,
         "temporal_disjoint": disjoint,
-        "tabs": click_rule_agreement(past).with_columns(share=pl.col("n") / past.height).to_dicts(),
+        "tabs": tab_profile(past).with_columns(share=pl.col("n") / past.height).to_dicts(),
         "daily": daily.to_dicts(),
         "coverage": pl.concat([_coverage(df, t) for t in TARGETS]).to_dicts(),
     }
 
 
 _HEADERS = {
-    "tab": "tab", "n": "曝光数", "share": "占比", "p_valid_given_click": "P(有效播放｜点击)",
-    "p_click_given_valid": "P(点击｜有效播放)", "date": "日期", "is_rand": "随机流量",
+    "tab": "tab", "n": "曝光数", "share": "占比", "click_rate": "点击率",
+    "p_play_given_unclicked": "未点击但有播放的比例", "date": "日期", "is_rand": "随机流量",
     "impressions": "曝光数", "users": "用户数", "is_click": "点击率", "long_view": "长播率",
     "is_like": "点赞率", "is_skip": "秒滑率", "split": "切分", "target": "目标",
     "imp_per_user": "人均曝光", "positive_rate": "正样本率", "gauc_user_ratio": "可计算 GAUC 的用户占比",

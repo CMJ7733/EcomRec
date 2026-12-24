@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import shutil
+from datetime import date
 
 import polars as pl
 import pytest
@@ -43,8 +44,20 @@ def _edit(raw_dir, tmp_path, name, n, **values):
     return raw
 
 
-def test_row_near_midnight_with_wrong_date_is_dropped(raw_dir, tmp_path):
-    raw = _edit(raw_dir, tmp_path, "log_random*", 1, date="20220423")
+def test_date_and_hour_follow_impression_time(raw_dir, tmp_path):
+    """官方 date / hourmin 记录时间略晚于曝光，零点前后会差一天；以 time_ms 为准并保留该行"""
+    raw = _edit(raw_dir, tmp_path, "log_random*", 1, date="20220423", hourmin="0")
+    first = pl.read_csv(next(raw.rglob("log_random*")))[0]
+    convert_raw(raw, tmp_path / "out")
+    row = pl.read_parquet(tmp_path / "out/log.parquet").filter(
+        (pl.col("time_ms") == first["time_ms"][0]) & (pl.col("user_id") == first["user_id"][0]))
+    cst = pl.Series([first["time_ms"][0] + 8 * 3_600_000]).cast(pl.Datetime("ms"))
+    assert row["date"][0] == cst.dt.date()[0] == date(2022, 4, 22)
+    assert row["hour"][0] == cst.dt.hour()[0]
+
+
+def test_row_with_unrelated_date_is_dropped(raw_dir, tmp_path):
+    raw = _edit(raw_dir, tmp_path, "log_random*", 1, date="20220507")
     assert convert_raw(raw, tmp_path / "out")["date_mismatch"] == 1
 
 

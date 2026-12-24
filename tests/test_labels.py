@@ -9,6 +9,15 @@ def test_detects_only_single_column(log):
     assert detect_single_column_tabs(log, min_rows=100) == [1]
 
 
+def test_noisy_click_rule_still_detected():
+    """真实数据中单列 tab 约 3% 的点击播放很短，不满足有效播放公式，但未点击的曝光几乎都有播放"""
+    single = pl.DataFrame({"tab": 1, "is_click": [1] * 50 + [0] * 50,
+                           "play_time_ms": [0] * 3 + [9000] * 47 + [2000] * 45 + [0] * 5, "duration_ms": 30000})
+    double = pl.DataFrame({"tab": 0, "is_click": [1] * 50 + [0] * 50,
+                           "play_time_ms": [9000] * 50 + [0] * 50, "duration_ms": 30000})
+    assert detect_single_column_tabs(pl.concat([single, double]), min_rows=100) == [1]
+
+
 def test_small_tabs_are_not_judged(log):
     assert detect_single_column_tabs(log, min_rows=10**9) == []
 

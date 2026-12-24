@@ -53,8 +53,8 @@ def test_forbidden_feature_with_idx_suffix_raises():
 
 def test_unlocked_config_blocks_training():
     with pytest.raises(DataContractViolation, match="审计"):
-        require_locked(load_config("pure"))
+        require_locked(load_config("pure", ["split_locked=false"]))
     with pytest.raises(DataContractViolation, match="审计"):
-        require_locked(load_config("pure", ["split_locked=true"]))
+        require_locked(load_config("pure", ["single_column_tabs=null"]))
     require_locked(load_config("smoke"))
     require_locked(load_config("smoke", ["single_column_tabs=[]"]))  # 审计可能确认没有单列 tab

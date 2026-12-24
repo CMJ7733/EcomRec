@@ -43,7 +43,7 @@ class FeaturePipeline:
         self.use_user_table = bool(f.use_user_table)
         self._cfg = OmegaConf.to_container(OmegaConf.create({"features": f}))
         self.sparse = [f"{c}_idx" for c in self._sparse_raw]
-        self.dense = self._rolling_columns() + ["log_duration", "log_age"]
+        self.dense = self._rolling_columns() + ["log_duration"]
         if self.use_user_table:
             self.dense.append("log_register_days")
         self.vocab_sizes: dict[str, int] = {}
@@ -165,9 +165,9 @@ class FeaturePipeline:
             df = df.join(self._tables[prefix], on=[*keys, "date"], how="left", maintain_order="left")
             fills |= {f"{prefix}_{t}_{w}d": self._priors[prefix][t][0]
                       for t in targets for w in self.windows}
-        age = (pl.col("date") - pl.col("upload_dt")).dt.total_days().clip(lower_bound=0)
         exprs = [pl.col(c).fill_null(fills.get(c, 0.0)) for c in self._rolling_columns()]
-        exprs += [pl.col("duration_ms").log1p().alias("log_duration"), age.log1p().alias("log_age")]
+        exprs.append(pl.col("duration_ms").log1p().alias("log_duration"))
+        # 不用发布天数：Pure 的视频全部上传于 4/09–4/11，它等价于日期，训练与测试取值不重叠
         if self.use_user_table:
             exprs.append(pl.col("register_days").clip(lower_bound=0).log1p().alias("log_register_days"))
         return df.select(exprs)

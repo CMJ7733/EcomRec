@@ -71,7 +71,7 @@ def run_one(
         ranker.load(path)
     for split in todo:
         df = labeled(split)
-        pred = df.select("user_id", y=pl.col(target)).with_columns(score=pl.Series(ranker.predict(df)))
+        pred = df.select("user_id", "date", y=pl.col(target)).with_columns(score=pl.Series(ranker.predict(df)))
         save_predictions(path, split, pred)
         metrics = evaluate(pred)
         save_run(cfg, path, {"model": model, "target": target, "seed": seed}, split, metrics)

@@ -38,6 +38,11 @@ def test_no_nulls_and_in_range(pipe, test_rows):
         assert 0 <= out[c].min() and out[c].max() < pipe.vocab_sizes[c], c
 
 
+def test_no_calendar_proxy(pipe):
+    """KuaiRand-Pure 的视频全部上传于 4/09–4/11，发布天数等价于日期，训练与测试取值不重叠"""
+    assert "log_age" not in pipe.dense
+
+
 def test_row_order_and_passthrough(pipe, test_rows):
     shuffled = test_rows.sample(fraction=1.0, shuffle=True, seed=3)
     assert_frame_equal(pipe.transform(shuffled).select(test_rows.columns), shuffled)

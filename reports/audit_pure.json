@@ -1,0 +1,877 @@
+{
+  "detected_single_tabs": [
+    1,
+    2,
+    4,
+    5,
+    6
+  ],
+  "temporal_disjoint": true,
+  "tabs": [
+    {
+      "tab": 0,
+      "n": 152952,
+      "click_rate": 0.09035514409749464,
+      "p_play_given_unclicked": 1.4374838283069316e-05,
+      "share": 0.1311092062403566
+    },
+    {
+      "tab": 1,
+      "n": 866521,
+      "click_rate": 0.5347487250741759,
+      "p_play_given_unclicked": 0.9821381619744513,
+      "share": 0.7427747299845706
+    },
+    {
+      "tab": 2,
+      "n": 39832,
+      "click_rate": 0.49113777867041575,
+      "p_play_given_unclicked": 0.9807094577926884,
+      "share": 0.03414366535230585
+    },
+    {
+      "tab": 3,
+      "n": 3657,
+      "click_rate": 0.02269619907027618,
+      "p_play_given_unclicked": 0.0002797985450475658,
+      "share": 0.0031347505571746957
+    },
+    {
+      "tab": 4,
+      "n": 79528,
+      "click_rate": 0.6188386480233377,
+      "p_play_given_unclicked": 0.8905420116781579,
+      "share": 0.06817075261443512
+    },
+    {
+      "tab": 5,
+      "n": 1905,
+      "click_rate": 0.28398950131233597,
+      "p_play_given_unclicked": 0.9948680351906158,
+      "share": 0.001632950454311675
+    },
+    {
+      "tab": 6,
+      "n": 16879,
+      "click_rate": 0.18774808934178566,
+      "p_play_given_unclicked": 0.9991976659372721,
+      "share": 0.014468541059489115
+    },
+    {
+      "tab": 7,
+      "n": 363,
+      "click_rate": 0.41597796143250687,
+      "p_play_given_unclicked": 0.1509433962264151,
+      "share": 0.00031116063775072863
+    },
+    {
+      "tab": 8,
+      "n": 2832,
+      "click_rate": 0.04060734463276836,
+      "p_play_given_unclicked": 0.0,
+      "share": 0.0024275672895594036
+    },
+    {
+      "tab": 9,
+      "n": 296,
+      "click_rate": 0.9932432432432432,
+      "p_play_given_unclicked": 0.0,
+      "share": 0.00025372878450197157
+    },
+    {
+      "tab": 10,
+      "n": 93,
+      "click_rate": 1.0,
+      "p_play_given_unclicked": null,
+      "share": 7.971884107663295e-05
+    },
+    {
+      "tab": 11,
+      "n": 471,
+      "click_rate": 0.0,
+      "p_play_given_unclicked": 0.2823779193205945,
+      "share": 0.0004037373564203669
+    },
+    {
+      "tab": 12,
+      "n": 939,
+      "click_rate": 0.14164004259850904,
+      "p_play_given_unclicked": 0.028535980148883373,
+      "share": 0.0008049031373221328
+    },
+    {
+      "tab": 13,
+      "n": 323,
+      "click_rate": 0.2693498452012384,
+      "p_play_given_unclicked": 1.0,
+      "share": 0.0002768729641693811
+    },
+    {
+      "tab": 14,
+      "n": 9,
+      "click_rate": 0.0,
+      "p_play_given_unclicked": 1.0,
+      "share": 7.71472655580319e-06
+    }
+  ],
+  "daily": [
+    {
+      "date": "2022-04-09",
+      "is_rand": 0,
+      "impressions": 53420,
+      "users": 13681,
+      "is_click": 0.4495507300636466,
+      "long_view": 0.3395731935604642,
+      "is_like": 0.017184575065518532,
+      "is_skip": 0.31991565135895034
+    },
+    {
+      "date": "2022-04-10",
+      "is_rand": 0,
+      "impressions": 222629,
+      "users": 20956,
+      "is_click": 0.47265181086022034,
+      "long_view": 0.34686406532841635,
+      "is_like": 0.01857350120604234,
+      "is_skip": 0.31521898575020957
+    },
+    {
+      "date": "2022-04-11",
+      "is_rand": 0,
+      "impressions": 271155,
+      "users": 21024,
+      "is_click": 0.4646751857793513,
+      "long_view": 0.3401486234810348,
+      "is_like": 0.017340635429920155,
+      "is_skip": 0.32090939788080713
+    },
+    {
+      "date": "2022-04-12",
+      "is_rand": 0,
+      "impressions": 158218,
+      "users": 19949,
+      "is_click": 0.46775335296868875,
+      "long_view": 0.3432352829640117,
+      "is_like": 0.01761493635363865,
+      "is_skip": 0.32453905392118165
+    },
+    {
+      "date": "2022-04-13",
+      "is_rand": 0,
+      "impressions": 88678,
+      "users": 17968,
+      "is_click": 0.4614222242269785,
+      "long_view": 0.3333182976612012,
+      "is_like": 0.017884932001172783,
+      "is_skip": 0.33547225036586736
+    },
+    {
+      "date": "2022-04-14",
+      "is_rand": 0,
+      "impressions": 65650,
+      "users": 16573,
+      "is_click": 0.46894135567402895,
+      "long_view": 0.3401827875095202,
+      "is_like": 0.01741051028179741,
+      "is_skip": 0.32858512302181264
+    },
+    {
+      "date": "2022-04-15",
+      "is_rand": 0,
+      "impressions": 57248,
+      "users": 15916,
+      "is_click": 0.5109348798211292,
+      "long_view": 0.3723972889882616,
+      "is_like": 0.022620877585243154,
+      "is_skip": 0.2971159254446362
+    },
+    {
+      "date": "2022-04-16",
+      "is_rand": 0,
+      "impressions": 59204,
+      "users": 15399,
+      "is_click": 0.5226504965880684,
+      "long_view": 0.3847206269846632,
+      "is_like": 0.02381595838119046,
+      "is_skip": 0.28370665618742863
+    },
+    {
+      "date": "2022-04-17",
+      "is_rand": 0,
+      "impressions": 42681,
+      "users": 14427,
+      "is_click": 0.5042759073123873,
+      "long_view": 0.3715001991518474,
+      "is_like": 0.02139125137649071,
+      "is_skip": 0.29014454664914585
+    },
+    {
+      "date": "2022-04-18",
+      "is_rand": 0,
+      "impressions": 23783,
+      "users": 10908,
+      "is_click": 0.4697893453306984,
+      "long_view": 0.33835092292814195,
+      "is_like": 0.016608501871084386,
+      "is_skip": 0.32024241267417447
+    },
+    {
+      "date": "2022-04-19",
+      "is_rand": 0,
+      "impressions": 19710,
+      "users": 9805,
+      "is_click": 0.46032470826991373,
+      "long_view": 0.3323693556570269,
+      "is_like": 0.018518518518518517,
+      "is_skip": 0.3282990697140232
+    },
+    {
+      "date": "2022-04-20",
+      "is_rand": 0,
+      "impressions": 19928,
+      "users": 9908,
+      "is_click": 0.44766158169409875,
+      "long_view": 0.32281212364512246,
+      "is_like": 0.016810517864311522,
+      "is_skip": 0.3342712759848398
+    },
+    {
+      "date": "2022-04-21",
+      "is_rand": 0,
+      "impressions": 19318,
+      "users": 9734,
+      "is_click": 0.4525830831349001,
+      "long_view": 0.3229112744590537,
+      "is_like": 0.016823687752355317,
+      "is_skip": 0.3359139530760593
+    },
+    {
+      "date": "2022-04-22",
+      "is_rand": 0,
+      "impressions": 21555,
+      "users": 10662,
+      "is_click": 0.45859429366736254,
+      "long_view": 0.3260496404546509,
+      "is_like": 0.02045929018789144,
+      "is_skip": 0.32683335954290504
+    },
+    {
+      "date": "2022-04-22",
+      "is_rand": 1,
+      "impressions": 24410,
+      "users": 7087,
+      "is_click": 0.17521507578861123,
+      "long_view": 0.08455551003687013,
+      "is_like": 0.0047521507578861125,
+      "is_skip": 0.6273171135385633
+    },
+    {
+      "date": "2022-04-23",
+      "is_rand": 0,
+      "impressions": 25848,
+      "users": 11489,
+      "is_click": 0.47798669142680283,
+      "long_view": 0.34501702259362427,
+      "is_like": 0.020349736923553078,
+      "is_skip": 0.31346655082536923
+    },
+    {
+      "date": "2022-04-23",
+      "is_rand": 1,
+      "impressions": 50701,
+      "users": 10046,
+      "is_click": 0.1779057612275892,
+      "long_view": 0.08844007021557761,
+      "is_like": 0.004970316167333977,
+      "is_skip": 0.6336840846586154
+    },
+    {
+      "date": "2022-04-24",
+      "is_rand": 0,
+      "impressions": 17575,
+      "users": 9223,
+      "is_click": 0.44483641536273116,
+      "long_view": 0.30981507823613086,
+      "is_like": 0.01667140825035562,
+      "is_skip": 0.3451258372894583
+    },
+    {
+      "date": "2022-04-24",
+      "is_rand": 1,
+      "impressions": 42977,
+      "users": 9299,
+      "is_click": 0.16953254066128395,
+      "long_view": 0.08183446960001861,
+      "is_like": 0.004071945459199106,
+      "is_skip": 0.6443171950904696
+    },
+    {
+      "date": "2022-04-25",
+      "is_rand": 0,
+      "impressions": 14386,
+      "users": 8185,
+      "is_click": 0.44793549284026135,
+      "long_view": 0.32038092590018075,
+      "is_like": 0.017169470318365077,
+      "is_skip": 0.3380070894052777
+    },
+    {
+      "date": "2022-04-25",
+      "is_rand": 1,
+      "impressions": 40432,
+      "users": 9027,
+      "is_click": 0.16667491096161458,
+      "long_view": 0.07954095765730115,
+      "is_like": 0.004254056193114365,
+      "is_skip": 0.6423364977581845
+    },
+    {
+      "date": "2022-04-26",
+      "is_rand": 0,
+      "impressions": 13955,
+      "users": 8041,
+      "is_click": 0.4511644571838051,
+      "long_view": 0.3217484772482981,
+      "is_like": 0.01483339304908635,
+      "is_skip": 0.3373608903020668
+    },
+    {
+      "date": "2022-04-26",
+      "is_rand": 1,
+      "impressions": 41008,
+      "users": 8949,
+      "is_click": 0.164431330472103,
+      "long_view": 0.07961861100273117,
+      "is_like": 0.004584471322668747,
+      "is_skip": 0.6471570674198698
+    },
+    {
+      "date": "2022-04-27",
+      "is_rand": 0,
+      "impressions": 13630,
+      "users": 7971,
+      "is_click": 0.4347028613352898,
+      "long_view": 0.3090975788701394,
+      "is_like": 0.015113719735876743,
+      "is_skip": 0.36193205075726564
+    },
+    {
+      "date": "2022-04-27",
+      "is_rand": 1,
+      "impressions": 40479,
+      "users": 8918,
+      "is_click": 0.16826008547641988,
+      "long_view": 0.08246251142567751,
+      "is_like": 0.004743200177870006,
+      "is_skip": 0.643454804306017
+    },
+    {
+      "date": "2022-04-28",
+      "is_rand": 0,
+      "impressions": 13263,
+      "users": 7736,
+      "is_click": 0.4320289527256277,
+      "long_view": 0.3008369147251753,
+      "is_like": 0.016889089949483526,
+      "is_skip": 0.3581678625062573
+    },
+    {
+      "date": "2022-04-28",
+      "is_rand": 1,
+      "impressions": 39486,
+      "users": 8830,
+      "is_click": 0.16899660639213898,
+      "long_view": 0.08096540546016309,
+      "is_like": 0.0046092285873474146,
+      "is_skip": 0.6428553159927364
+    },
+    {
+      "date": "2022-04-29",
+      "is_rand": 0,
+      "impressions": 15071,
+      "users": 8616,
+      "is_click": 0.4490080286643222,
+      "long_view": 0.31424590272709174,
+      "is_like": 0.01698626501227523,
+      "is_skip": 0.3544174509374772
+    },
+    {
+      "date": "2022-04-29",
+      "is_rand": 1,
+      "impressions": 48236,
+      "users": 11723,
+      "is_click": 0.17132432208309148,
+      "long_view": 0.08184758271830168,
+      "is_like": 0.0047474915001243885,
+      "is_skip": 0.6390821892044386
+    },
+    {
+      "date": "2022-04-30",
+      "is_rand": 0,
+      "impressions": 20108,
+      "users": 9962,
+      "is_click": 0.4774716530734036,
+      "long_view": 0.33777600954843845,
+      "is_like": 0.02024070021881838,
+      "is_skip": 0.32842631321636157
+    },
+    {
+      "date": "2022-04-30",
+      "is_rand": 1,
+      "impressions": 60667,
+      "users": 13773,
+      "is_click": 0.17361992516524635,
+      "long_view": 0.08413140587139631,
+      "is_like": 0.004714259811759276,
+      "is_skip": 0.6312533174097664
+    },
+    {
+      "date": "2022-05-01",
+      "is_rand": 0,
+      "impressions": 19925,
+      "users": 9753,
+      "is_click": 0.4650941028858218,
+      "long_view": 0.3291844416562108,
+      "is_like": 0.01877038895859473,
+      "is_skip": 0.33980742778541956
+    },
+    {
+      "date": "2022-05-01",
+      "is_rand": 1,
+      "impressions": 60203,
+      "users": 13670,
+      "is_click": 0.17444313406308656,
+      "long_view": 0.08308556052023985,
+      "is_like": 0.004285500722555354,
+      "is_skip": 0.6380603873210019
+    },
+    {
+      "date": "2022-05-02",
+      "is_rand": 0,
+      "impressions": 18907,
+      "users": 9450,
+      "is_click": 0.4622097635796266,
+      "long_view": 0.32807954725762944,
+      "is_like": 0.01861744327497752,
+      "is_skip": 0.3431372549019608
+    },
+    {
+      "date": "2022-05-02",
+      "is_rand": 1,
+      "impressions": 83430,
+      "users": 16216,
+      "is_click": 0.18007910823444803,
+      "long_view": 0.08626393383674937,
+      "is_like": 0.005094090854608654,
+      "is_skip": 0.6289305141781953
+    },
+    {
+      "date": "2022-05-03",
+      "is_rand": 0,
+      "impressions": 18344,
+      "users": 9394,
+      "is_click": 0.4558983863933711,
+      "long_view": 0.32462930658525946,
+      "is_like": 0.017662450937636284,
+      "is_skip": 0.34677994296577946
+    },
+    {
+      "date": "2022-05-03",
+      "is_rand": 1,
+      "impressions": 106276,
+      "users": 17941,
+      "is_click": 0.1863543979826113,
+      "long_view": 0.09137528698859573,
+      "is_like": 0.004798825699123038,
+      "is_skip": 0.6226347395853005
+    },
+    {
+      "date": "2022-05-04",
+      "is_rand": 0,
+      "impressions": 17033,
+      "users": 8968,
+      "is_click": 0.4527094463688135,
+      "long_view": 0.3206129278459461,
+      "is_like": 0.015969001350319968,
+      "is_skip": 0.34829155715109944
+    },
+    {
+      "date": "2022-05-04",
+      "is_rand": 1,
+      "impressions": 104926,
+      "users": 17730,
+      "is_click": 0.18592150658559364,
+      "long_view": 0.08999675962106628,
+      "is_like": 0.004908221031965385,
+      "is_skip": 0.6224926105547106
+    },
+    {
+      "date": "2022-05-05",
+      "is_rand": 0,
+      "impressions": 12941,
+      "users": 7467,
+      "is_click": 0.44138783710686963,
+      "long_view": 0.3090178502434124,
+      "is_like": 0.013909280581098834,
+      "is_skip": 0.35660425315597727
+    },
+    {
+      "date": "2022-05-05",
+      "is_rand": 1,
+      "impressions": 94307,
+      "users": 16577,
+      "is_click": 0.18288144040209103,
+      "long_view": 0.0892192520173476,
+      "is_like": 0.004347503366664193,
+      "is_skip": 0.6222170192839811
+    },
+    {
+      "date": "2022-05-06",
+      "is_rand": 0,
+      "impressions": 13272,
+      "users": 7565,
+      "is_click": 0.4344484629294756,
+      "long_view": 0.3040235081374322,
+      "is_like": 0.015596745027124773,
+      "is_skip": 0.36463950883597446
+    },
+    {
+      "date": "2022-05-06",
+      "is_rand": 1,
+      "impressions": 100259,
+      "users": 16571,
+      "is_click": 0.18774374370380714,
+      "long_view": 0.0931786672518178,
+      "is_like": 0.00453824594300761,
+      "is_skip": 0.6190037177701396
+    },
+    {
+      "date": "2022-05-07",
+      "is_rand": 0,
+      "impressions": 13219,
+      "users": 7704,
+      "is_click": 0.44557076934715184,
+      "long_view": 0.3158332702927604,
+      "is_like": 0.01656706256146456,
+      "is_skip": 0.348575712143928
+    },
+    {
+      "date": "2022-05-07",
+      "is_rand": 1,
+      "impressions": 100867,
+      "users": 17125,
+      "is_click": 0.1850357401330465,
+      "long_view": 0.08955357054338882,
+      "is_like": 0.004530718669138569,
+      "is_skip": 0.6231313926042487
+    },
+    {
+      "date": "2022-05-08",
+      "is_rand": 0,
+      "impressions": 15108,
+      "users": 8368,
+      "is_click": 0.4633968758273762,
+      "long_view": 0.33055334921895685,
+      "is_like": 0.017606566057717765,
+      "is_skip": 0.3384168482207698
+    },
+    {
+      "date": "2022-05-08",
+      "is_rand": 1,
+      "impressions": 110465,
+      "users": 17316,
+      "is_click": 0.18307156112795908,
+      "long_view": 0.08836282985561038,
+      "is_like": 0.005322952971529443,
+      "is_skip": 0.6242572590698563
+    }
+  ],
+  "coverage": [
+    {
+      "split": "test",
+      "is_rand": 0,
+      "impressions": 148857,
+      "users": 23315,
+      "imp_per_user": 6.384602187432983,
+      "positive_rate": 0.4571501508158837,
+      "gauc_user_ratio": 0.4380441775680892,
+      "target": "is_click"
+    },
+    {
+      "split": "test",
+      "is_rand": 1,
+      "impressions": 821400,
+      "users": 26761,
+      "imp_per_user": 30.693920257090543,
+      "positive_rate": 0.18301558315071828,
+      "gauc_user_ratio": 0.7322969993647472,
+      "target": "is_click"
+    },
+    {
+      "split": "train",
+      "is_rand": 0,
+      "impressions": 890551,
+      "users": 26318,
+      "imp_per_user": 33.838095599969606,
+      "positive_rate": 0.47318345608505297,
+      "gauc_user_ratio": 0.862755528535603,
+      "target": "is_click"
+    },
+    {
+      "split": "train",
+      "is_rand": 1,
+      "impressions": 118088,
+      "users": 14535,
+      "imp_per_user": 8.124389404884761,
+      "positive_rate": 0.1743022152970666,
+      "gauc_user_ratio": 0.3638802889576883,
+      "target": "is_click"
+    },
+    {
+      "split": "valid",
+      "is_rand": 0,
+      "impressions": 70305,
+      "users": 19021,
+      "imp_per_user": 3.6961779086273068,
+      "positive_rate": 0.44324016784012515,
+      "gauc_user_ratio": 0.3190158246148993,
+      "target": "is_click"
+    },
+    {
+      "split": "valid",
+      "is_rand": 1,
+      "impressions": 209641,
+      "users": 18773,
+      "imp_per_user": 11.167154956586588,
+      "positive_rate": 0.16804918885141742,
+      "gauc_user_ratio": 0.37980077771267245,
+      "target": "is_click"
+    },
+    {
+      "split": "warmup",
+      "is_rand": 0,
+      "impressions": 276049,
+      "users": 21700,
+      "imp_per_user": 12.72115207373272,
+      "positive_rate": 0.4681813735967165,
+      "gauc_user_ratio": 0.722442396313364,
+      "target": "is_click"
+    },
+    {
+      "split": "test",
+      "is_rand": 0,
+      "impressions": 148857,
+      "users": 23315,
+      "imp_per_user": 6.384602187432983,
+      "positive_rate": 0.32361931249454173,
+      "gauc_user_ratio": 0.4134677246407892,
+      "target": "long_view"
+    },
+    {
+      "split": "test",
+      "is_rand": 1,
+      "impressions": 821400,
+      "users": 26761,
+      "imp_per_user": 30.693920257090543,
+      "positive_rate": 0.08888117847577306,
+      "gauc_user_ratio": 0.578378984342887,
+      "target": "long_view"
+    },
+    {
+      "split": "train",
+      "is_rand": 0,
+      "impressions": 890551,
+      "users": 26318,
+      "imp_per_user": 33.838095599969606,
+      "positive_rate": 0.3447775590617494,
+      "gauc_user_ratio": 0.8611596625883425,
+      "target": "long_view"
+    },
+    {
+      "split": "train",
+      "is_rand": 1,
+      "impressions": 118088,
+      "users": 14535,
+      "imp_per_user": 8.124389404884761,
+      "positive_rate": 0.08523304654156222,
+      "gauc_user_ratio": 0.2570347437220502,
+      "target": "long_view"
+    },
+    {
+      "split": "valid",
+      "is_rand": 0,
+      "impressions": 70305,
+      "users": 19021,
+      "imp_per_user": 3.6961779086273068,
+      "positive_rate": 0.3134627693620653,
+      "gauc_user_ratio": 0.2922559276589033,
+      "target": "long_view"
+    },
+    {
+      "split": "valid",
+      "is_rand": 1,
+      "impressions": 209641,
+      "users": 18773,
+      "imp_per_user": 11.167154956586588,
+      "positive_rate": 0.08091928582672282,
+      "gauc_user_ratio": 0.2706546636126352,
+      "target": "long_view"
+    },
+    {
+      "split": "warmup",
+      "is_rand": 0,
+      "impressions": 276049,
+      "users": 21700,
+      "imp_per_user": 12.72115207373272,
+      "positive_rate": 0.34545316230089584,
+      "gauc_user_ratio": 0.7161290322580646,
+      "target": "long_view"
+    },
+    {
+      "split": "test",
+      "is_rand": 0,
+      "impressions": 148857,
+      "users": 23315,
+      "imp_per_user": 6.384602187432983,
+      "positive_rate": 0.01747314536770189,
+      "gauc_user_ratio": 0.04473514904567875,
+      "target": "is_like"
+    },
+    {
+      "split": "test",
+      "is_rand": 1,
+      "impressions": 821400,
+      "users": 26761,
+      "imp_per_user": 30.693920257090543,
+      "positive_rate": 0.004752860969077185,
+      "gauc_user_ratio": 0.06229214154926946,
+      "target": "is_like"
+    },
+    {
+      "split": "train",
+      "is_rand": 0,
+      "impressions": 890551,
+      "users": 26318,
+      "imp_per_user": 33.838095599969606,
+      "positive_rate": 0.01854582163177628,
+      "gauc_user_ratio": 0.17782506269473364,
+      "target": "is_like"
+    },
+    {
+      "split": "train",
+      "is_rand": 1,
+      "impressions": 118088,
+      "users": 14535,
+      "imp_per_user": 8.124389404884761,
+      "positive_rate": 0.004598265700155816,
+      "gauc_user_ratio": 0.02063983488132095,
+      "target": "is_like"
+    },
+    {
+      "split": "valid",
+      "is_rand": 0,
+      "impressions": 70305,
+      "users": 19021,
+      "imp_per_user": 3.6961779086273068,
+      "positive_rate": 0.01621506294004694,
+      "gauc_user_ratio": 0.024972398927501183,
+      "target": "is_like"
+    },
+    {
+      "split": "valid",
+      "is_rand": 1,
+      "impressions": 209641,
+      "users": 18773,
+      "imp_per_user": 11.167154956586588,
+      "positive_rate": 0.004593567098039029,
+      "gauc_user_ratio": 0.024982687902839185,
+      "target": "is_like"
+    },
+    {
+      "split": "warmup",
+      "is_rand": 0,
+      "impressions": 276049,
+      "users": 21700,
+      "imp_per_user": 12.72115207373272,
+      "positive_rate": 0.018304721263253988,
+      "gauc_user_ratio": 0.10119815668202765,
+      "target": "is_like"
+    },
+    {
+      "split": "test",
+      "is_rand": 0,
+      "impressions": 135885,
+      "users": 22786,
+      "imp_per_user": 5.963530237865356,
+      "positive_rate": 0.34482098833572505,
+      "gauc_user_ratio": 0.39695427016589135,
+      "target": "is_skip"
+    },
+    {
+      "split": "test",
+      "is_rand": 1,
+      "impressions": 817554,
+      "users": 26533,
+      "imp_per_user": 30.81272377793691,
+      "positive_rate": 0.6248076579651007,
+      "gauc_user_ratio": 0.8690310179776127,
+      "target": "is_skip"
+    },
+    {
+      "split": "train",
+      "is_rand": 0,
+      "impressions": 785925,
+      "users": 26140,
+      "imp_per_user": 30.065990818668705,
+      "positive_rate": 0.3191996691796291,
+      "gauc_user_ratio": 0.8194720734506503,
+      "target": "is_skip"
+    },
+    {
+      "split": "train",
+      "is_rand": 1,
+      "impressions": 116957,
+      "users": 14387,
+      "imp_per_user": 8.129352888023911,
+      "positive_rate": 0.6362423796780013,
+      "gauc_user_ratio": 0.47654132202682975,
+      "target": "is_skip"
+    },
+    {
+      "split": "valid",
+      "is_rand": 0,
+      "impressions": 63183,
+      "users": 18299,
+      "imp_per_user": 3.452811629050768,
+      "positive_rate": 0.34988841935330706,
+      "gauc_user_ratio": 0.28569867205858246,
+      "target": "is_skip"
+    },
+    {
+      "split": "valid",
+      "is_rand": 1,
+      "impressions": 207627,
+      "users": 18590,
+      "imp_per_user": 11.168746637977407,
+      "positive_rate": 0.6428451020339359,
+      "gauc_user_ratio": 0.5065626681011296,
+      "target": "is_skip"
+    },
+    {
+      "split": "warmup",
+      "is_rand": 0,
+      "impressions": 233560,
+      "users": 21102,
+      "imp_per_user": 11.068145199507155,
+      "positive_rate": 0.3160772392532968,
+      "gauc_user_ratio": 0.655672448109184,
+      "target": "is_skip"
+    }
+  ],
+  "cleaning": {
+    "duplicates": 21997,
+    "missing": 0,
+    "date_mismatch": 0,
+    "bad_duration": 65780
+  }
+}

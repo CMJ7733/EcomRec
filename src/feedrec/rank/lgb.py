@@ -8,6 +8,7 @@ import numpy as np
 import polars as pl
 from omegaconf import DictConfig, OmegaConf
 
+from feedrec.eval.rank_metrics import selection_score
 from feedrec.features.pipeline import FeaturePipeline
 from feedrec.utils.io import atomic_write
 from feedrec.utils.logger import get_logger
@@ -36,9 +37,15 @@ class LGBRanker:
         params = dict(self._params)
         rounds, patience = params.pop("n_estimators"), params.pop("early_stopping_rounds")
         dtrain = self._dataset(train, target)
+        y, user, day = (valid[c].to_numpy() for c in (target, "user_id", "date"))
+
+        def feval(pred: np.ndarray, _: lgb.Dataset) -> tuple[str, float, bool]:
+            """与 DeepFM 使用同一早停指标"""
+            return "gauc", selection_score(y, pred, user, day), True
+
         self._booster = lgb.train(
-            {**params, "objective": "binary", "metric": "auc", "seed": seed, "verbose": -1},
-            dtrain, num_boost_round=rounds, valid_sets=[self._dataset(valid, target, dtrain)],
+            {**params, "objective": "binary", "metric": "none", "seed": seed, "verbose": -1},
+            dtrain, num_boost_round=rounds, valid_sets=[self._dataset(valid, target, dtrain)], feval=feval,
             callbacks=[lgb.early_stopping(patience, verbose=False)])
         log.info(f"LightGBM {target}：最优轮数 {self._booster.best_iteration}")
         return self

@@ -12,7 +12,7 @@ import torch
 import torch.nn as nn
 from omegaconf import DictConfig
 
-from feedrec.eval.rank_metrics import compute_auc, gauc, per_user_auc
+from feedrec.eval.rank_metrics import selection_score
 from feedrec.features.pipeline import FeaturePipeline
 from feedrec.rank.deepfm import DeepFM
 from feedrec.utils.device import pick_device
@@ -28,6 +28,7 @@ class TensorData(NamedTuple):
     sparse: torch.Tensor
     y: torch.Tensor
     user_id: np.ndarray  # 原始用户编号，只用于 GAUC 分组
+    date: np.ndarray
 
 
 def to_tensors(df: pl.DataFrame, dense: list[str], sparse: list[str], target: str) -> TensorData:
@@ -38,6 +39,7 @@ def to_tensors(df: pl.DataFrame, dense: list[str], sparse: list[str], target: st
         torch.tensor(df.select(sparse).to_numpy(), dtype=torch.long, device=device),
         torch.tensor(df[target].to_numpy(), dtype=torch.float32, device=device),
         df["user_id"].to_numpy(),
+        df["date"].to_numpy(),
     )
 
 
@@ -63,12 +65,7 @@ def predict(model: nn.Module, data: TensorData, batch_size: int) -> np.ndarray:
 
 
 def _valid_score(model: nn.Module, valid: TensorData, batch_size: int) -> float:
-    """早停指标：GAUC；没有有效用户时退回全局 AUC，再不行记 0"""
-    y, p = valid.y.cpu().numpy(), predict(model, valid, batch_size)
-    score = gauc(per_user_auc(y, p, valid.user_id))
-    if math.isnan(score):
-        score = compute_auc(y, p)
-    return 0.0 if math.isnan(score) else score
+    return selection_score(valid.y.cpu().numpy(), predict(model, valid, batch_size), valid.user_id, valid.date)
 
 
 def _rng_state() -> dict:
