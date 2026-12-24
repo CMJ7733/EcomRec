@@ -1,69 +1,49 @@
-"""排序评估指标：AUC, LogLoss, GAUC"""
+"""排序指标：AUC、LogLoss、GAUC"""
 from __future__ import annotations
+
+from typing import Literal
 
 import numpy as np
 import polars as pl
 from sklearn.metrics import log_loss, roc_auc_score
 
-from feedrec.utils.logger import get_logger
 
-log = get_logger(__name__)
-
-
-def compute_auc(y_true: np.ndarray, y_score: np.ndarray) -> float:
-    """全局 AUC"""
-    try:
-        return float(roc_auc_score(y_true, y_score))
-    except ValueError:
-        return 0.0
+def compute_auc(y: np.ndarray, s: np.ndarray) -> float:
+    """全局 AUC；只有单一类别时无定义，返回 nan"""
+    return float(roc_auc_score(y, s)) if np.unique(y).size == 2 else float("nan")
 
 
-def compute_logloss(y_true: np.ndarray, y_score: np.ndarray) -> float:
-    """LogLoss（越低越好）"""
-    y_score = np.clip(y_score, 1e-7, 1 - 1e-7)
-    return float(log_loss(y_true, y_score))
+def compute_logloss(y: np.ndarray, p: np.ndarray) -> float:
+    return float(log_loss(y, np.clip(p, 1e-7, 1 - 1e-7), labels=[0, 1]))
 
 
-def compute_gauc(
-    y_true: np.ndarray,
-    y_score: np.ndarray,
-    user_ids: np.ndarray,
-) -> float:
+def per_user_auc(y: np.ndarray, s: np.ndarray, user_ids: np.ndarray) -> pl.DataFrame:
+    """每个用户的 AUC（同分取平均名次），只含同时有正负样本的用户，按 user_id 排序。
+
+    user_ids 必须是原始用户编号：用词表编号会把所有未知用户并成一个。
     """
-    GAUC（按用户分组的 AUC 加权均值）。
-    使用 Mann-Whitney U 公式向量化计算，避免逐用户 Python 循环。
+    df = pl.DataFrame({"user_id": user_ids, "y": np.asarray(y, dtype=np.int64), "s": s})
+    return (
+        df.with_columns(rank=pl.col("s").rank("average").over("user_id"))
+        .group_by("user_id").agg(
+            n=pl.len().cast(pl.Int64), pos=pl.col("y").sum(),
+            rank_sum=pl.col("rank").filter(pl.col("y") == 1).sum())
+        .filter((pl.col("pos") > 0) & (pl.col("pos") < pl.col("n")))
+        .select("user_id", auc=(pl.col("rank_sum") - pl.col("pos") * (pl.col("pos") + 1) / 2)
+                / (pl.col("pos") * (pl.col("n") - pl.col("pos"))), n="n")
+        .sort("user_id")
+    )
 
-    AUC = (U_pos) / (n_pos * n_neg)
-    其中 U_pos = sum of positive ranks - n_pos*(n_pos+1)/2
-    """
-    df = pl.DataFrame({
-        "uid": user_ids,
-        "y_true": y_true,
-        "y_score": y_score,
-    })
 
-    grouped = df.group_by("uid").agg([
-        pl.col("y_true").alias("labels"),
-        pl.col("y_score").alias("scores"),
-        pl.len().alias("cnt"),
-    ])
+def gauc(table: pl.DataFrame, weight: Literal["imp", "user"] = "imp") -> float:
+    """按曝光数加权或用户等权；没有有效用户时返回 nan"""
+    if table.height == 0:
+        return float("nan")
+    w = table["n"].to_numpy() if weight == "imp" else None
+    return float(np.average(table["auc"].to_numpy(), weights=w))
 
-    gauc_sum = 0.0
-    total_weight = 0
 
-    for row in grouped.iter_rows(named=True):
-        labels = np.asarray(row["labels"])
-        scores = np.asarray(row["scores"])
-        n_pos = int(labels.sum())
-        n_neg = len(labels) - n_pos
-        if n_pos == 0 or n_neg == 0:
-            continue
-
-        ranks = np.argsort(np.argsort(scores)).astype(np.float64) + 1.0
-        u = ranks[labels == 1].sum() - n_pos * (n_pos + 1) / 2.0
-        auc_val = u / (n_pos * n_neg)
-        weight = len(labels)
-        gauc_sum += auc_val * weight
-        total_weight += weight
-
-    return gauc_sum / total_weight if total_weight > 0 else 0.0
+def valid_user_ratio(y: np.ndarray, user_ids: np.ndarray) -> float:
+    """同时有正负样本的用户占比"""
+    m = pl.DataFrame({"u": user_ids, "y": y}).group_by("u").agg(pl.col("y").mean())["y"]
+    return float(((m > 0) & (m < 1)).mean())
