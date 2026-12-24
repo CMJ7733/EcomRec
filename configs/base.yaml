@@ -1,0 +1,40 @@
+# 公共配置；profile 配置（pure / smoke）覆盖同名项
+work_dir: work
+local_cache: null          # Colab 上设为本地磁盘路径，训练前把特征从 Drive 复制过来
+seeds: [42, 2026, 7733]
+n_boot: 1000
+
+# 闭区间日期
+split:
+  warmup: ["2022-04-08", "2022-04-10"]
+  train: ["2022-04-11", "2022-04-24"]
+  valid: ["2022-04-25", "2022-04-29"]
+  test: ["2022-04-30", "2022-05-08"]
+
+targets: [is_click, long_view, is_like]
+
+features:
+  windows: [1, 3]
+  use_user_table: true     # 用户表没有快照日期，关闭它做泄露风险消融
+  min_freq: 5
+  hash_buckets: 1024
+
+lgb:
+  num_leaves: 63
+  learning_rate: 0.05
+  n_estimators: 1000
+  early_stopping_rounds: 50
+  feature_fraction: 0.8
+  bagging_fraction: 0.8
+  bagging_freq: 1
+  min_data_in_leaf: 100
+
+deepfm:
+  embedding_dim: 16
+  hidden: [256, 128, 64]
+  dropout: 0.3
+  lr: 0.001
+  weight_decay: 0.00001
+  batch_size: 4096
+  epochs: 15
+  patience: 3
