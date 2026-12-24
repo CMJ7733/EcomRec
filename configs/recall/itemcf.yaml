@@ -1,4 +1,0 @@
-name: itemcf
-n_neighbors: 30
-top_k: 200
-iuf_weight: true

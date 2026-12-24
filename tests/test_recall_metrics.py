@@ -1,16 +1,11 @@
 """召回指标计算正确性测试"""
-import sys
-sys.path.insert(0, "src")
-
-import pytest
-from ecom_rec.eval.recall_metrics import (
-    hit_rate_at_k,
-    recall_at_k,
-    ndcg_at_k,
+from feedrec.eval.recall_metrics import (
     coverage,
     evaluate_recall,
+    hit_rate_at_k,
+    ndcg_at_k,
+    recall_at_k,
 )
-
 
 # 构造确定性测试数据
 RECS = {

@@ -1,8 +1,0 @@
-[
-  {"feature": "item_review_count",  "importance": 67132300.98},
-  {"feature": "user_frequency",     "importance": 1888954.15},
-  {"feature": "item_avg_rating",    "importance": 653515.56},
-  {"feature": "user_avg_rating",    "importance": 637573.99},
-  {"feature": "user_active_days",   "importance": 324948.41},
-  {"feature": "item_price_quantile","importance": 67716.10}
-]

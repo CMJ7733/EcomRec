@@ -17,9 +17,7 @@ env/
 .env/
 
 # 数据（不上传原始数据）
-data/raw/
-data/interim/
-data/processed/
+work/
 *.parquet
 *.gz
 *.zip
@@ -57,3 +55,6 @@ problem.md
 # 日志
 *.log
 logs/
+
+# 本地执行台账
+.superpowers/
