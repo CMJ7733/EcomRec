@@ -194,8 +194,13 @@
 - README 与 CLAUDE.md 同步更新。
 - 运行档位只有两个：`smoke`（合成数据，CPU 上跑通全链路，供测试）和 `full`。
 
-**运行环境**：测试和 smoke 在任何机器上可跑；完整训练在 Colab GPU 或 Apple Silicon Mac 上进行，用一个精简的 Colab notebook 调用同一批脚本。
-算力预算在 M1 实测一轮后再估。macOS 上 Faiss、PyTorch、LightGBM 可能有 OpenMP 冲突，LightGBM 与 torch 分进程运行。
+**运行环境**：完整训练统一在 Google Colab GPU 上进行；测试和 smoke 只需 CPU，任何机器可跑。
+- 一个精简的 Colab notebook 负责拉取指定提交的代码、下载数据、调用 `scripts/`，不写训练逻辑。
+- Colab 会话随时可能断开：原始数据、处理后的 Parquet、检查点和结果存到 Google Drive，训练支持断点续跑；训练时先把 Parquet 复制到本地磁盘再读取。
+- GPU 支持时使用 bf16 混合精度，否则 fp16。
+- 结果 JSON 从 Drive 取回后提交到仓库，数据和模型权重不入库。
+- 算力预算在 M1 实测一轮后再估。
+- 延迟压测注明所用的 Colab 机型，不同机型的结果不直接比较。
 
 ## 10. 里程碑
 
