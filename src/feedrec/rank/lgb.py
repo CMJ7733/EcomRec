@@ -1,4 +1,4 @@
-"""LightGBM CTR 精排模型（Pointwise 二分类）"""
+"""LightGBM 排序基线。本模块不得间接导入 torch"""
 from __future__ import annotations
 
 from pathlib import Path
@@ -6,96 +6,52 @@ from pathlib import Path
 import lightgbm as lgb
 import numpy as np
 import polars as pl
+from omegaconf import DictConfig, OmegaConf
 
-from feedrec.eval.rank_metrics import compute_auc, compute_logloss
+from feedrec.features.pipeline import FeaturePipeline
+from feedrec.utils.io import atomic_write
 from feedrec.utils.logger import get_logger
 
 log = get_logger(__name__)
 
+# 基数过高，且信息已由滚动统计表达
+_EXCLUDED = {"user_id_idx", "video_id_idx", "author_id_idx"}
+
 
 class LGBRanker:
-    """LightGBM Pointwise/Pairwise CTR 模型封装。"""
+    filename = "lgb.txt"
 
-    def __init__(
-        self,
-        objective: str = "binary",
-        num_leaves: int = 127,
-        learning_rate: float = 0.05,
-        n_estimators: int = 500,
-        early_stopping_rounds: int = 20,
-        random_state: int = 42,
-    ) -> None:
-        self.params = {
-            "objective": objective,
-            "metric": "auc",
-            "num_leaves": num_leaves,
-            "learning_rate": learning_rate,
-            "n_estimators": n_estimators,
-            "random_state": random_state,
-            "verbose": -1,
-        }
-        self.early_stopping_rounds = early_stopping_rounds
-        self._model: lgb.Booster | None = None
-        self._feature_names: list[str] = []
+    def __init__(self, cfg: DictConfig, pipe: FeaturePipeline) -> None:
+        self._params = OmegaConf.to_container(cfg.lgb)
+        self._categorical = [c for c in pipe.sparse if c not in _EXCLUDED]
+        self.features = pipe.dense + self._categorical
+        self._booster: lgb.Booster | None = None
 
-    def fit(
-        self,
-        train_df: pl.DataFrame,
-        valid_df: pl.DataFrame,
-        dense_features: list[str],
-        sparse_features: list[str],
-    ) -> "LGBRanker":
-        # 稀疏特征是整数 ID，专供 Embedding 查表，对树模型无意义，只用稠密特征
-        feature_cols = dense_features
-        self._feature_names = feature_cols
+    def _dataset(self, df: pl.DataFrame, target: str, ref: lgb.Dataset | None = None) -> lgb.Dataset:
+        return lgb.Dataset(
+            df.select(self.features).to_numpy(), label=df[target].to_numpy(), reference=ref,
+            feature_name=self.features, categorical_feature=self._categorical)
 
-        x_train = train_df.select(feature_cols).to_numpy()
-        y_train = train_df["label"].to_numpy()
-        x_valid = valid_df.select(feature_cols).to_numpy()
-        y_valid = valid_df["label"].to_numpy()
-
-        dtrain = lgb.Dataset(x_train, label=y_train, feature_name=feature_cols)
-        dvalid = lgb.Dataset(x_valid, label=y_valid, reference=dtrain, feature_name=feature_cols)
-
-        callbacks = [
-            lgb.early_stopping(stopping_rounds=self.early_stopping_rounds, verbose=True),
-            lgb.log_evaluation(period=50),
-        ]
-
-        self._model = lgb.train(
-            self.params,
-            dtrain,
-            num_boost_round=self.params["n_estimators"],
-            valid_sets=[dvalid],
-            callbacks=callbacks,
-        )
-
-        val_preds = self._model.predict(x_valid)
-        val_auc = compute_auc(y_valid, val_preds)
-        val_logloss = compute_logloss(y_valid, val_preds)
-        log.info(f"LightGBM 训练完成：val_AUC={val_auc:.4f}  val_LogLoss={val_logloss:.4f}")
+    def fit(self, train: pl.DataFrame, valid: pl.DataFrame, target: str, seed: int) -> LGBRanker:
+        params = dict(self._params)
+        rounds, patience = params.pop("n_estimators"), params.pop("early_stopping_rounds")
+        dtrain = self._dataset(train, target)
+        self._booster = lgb.train(
+            {**params, "objective": "binary", "metric": "auc", "seed": seed, "verbose": -1},
+            dtrain, num_boost_round=rounds, valid_sets=[self._dataset(valid, target, dtrain)],
+            callbacks=[lgb.early_stopping(patience, verbose=False)])
+        log.info(f"LightGBM {target}：最优轮数 {self._booster.best_iteration}")
         return self
 
     def predict(self, df: pl.DataFrame) -> np.ndarray:
-        x = df.select(self._feature_names).to_numpy()
-        return self._model.predict(x)
+        return self._booster.predict(df.select(self.features).to_numpy())
 
-    def save(self, path: str) -> None:
-        Path(path).parent.mkdir(parents=True, exist_ok=True)
-        self._model.save_model(path)
-        log.info(f"LightGBM 模型已保存到 {path}")
+    def save(self, path: Path) -> None:
+        atomic_write(path / self.filename, lambda p: self._booster.save_model(str(p)))
 
-    @classmethod
-    def load(cls, path: str) -> "LGBRanker":
-        obj = cls()
-        obj._model = lgb.Booster(model_file=path)
-        return obj
-
-    def feature_importance(self) -> pl.DataFrame:
-        """返回特征重要度 DataFrame"""
-        names = self._model.feature_name()
-        gains = self._model.feature_importance(importance_type="gain")
-        return (
-            pl.DataFrame({"feature": names, "importance": gains.tolist()})
-            .sort("importance", descending=True)
-        )
+    def load(self, path: Path) -> LGBRanker:
+        f = path / self.filename
+        if not f.exists():
+            raise FileNotFoundError(f"{f} 不存在，请先运行 stage=valid")
+        self._booster = lgb.Booster(model_file=str(f))
+        return self

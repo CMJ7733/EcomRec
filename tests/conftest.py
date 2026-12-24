@@ -45,3 +45,12 @@ def tables(log, interim_dir, cfg):
 @pytest.fixture(scope="session")
 def pipe(tables, cfg):
     return build_pipeline(cfg, *tables)
+
+
+@pytest.fixture(scope="session")
+def feats(tables, pipe):
+    """各切分的特征表，与 03_features.py 的输出一致"""
+    df = tables[0]
+    masks = {"train": ("train", 0), "valid": ("valid", 0), "test_biased": ("test", 0)}
+    return {k: pipe.transform(df.filter((pl.col("split") == s) & (pl.col("is_rand") == r)))
+            for k, (s, r) in masks.items()}

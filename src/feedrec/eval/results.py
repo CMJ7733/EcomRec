@@ -7,21 +7,18 @@ import os
 import subprocess
 from pathlib import Path
 
-os.environ.setdefault("MLFLOW_DISABLE_TELEMETRY", "true")  # 必须在导入 mlflow 之前
+import polars as pl
+from omegaconf import DictConfig
 
-import mlflow  # noqa: E402
-import polars as pl  # noqa: E402
-from omegaconf import DictConfig  # noqa: E402
-
-from feedrec.config import config_hash  # noqa: E402
-from feedrec.eval.rank_metrics import (  # noqa: E402
+from feedrec.config import config_hash
+from feedrec.eval.rank_metrics import (
     compute_auc,
     compute_logloss,
     gauc,
     per_user_auc,
     valid_user_ratio,
 )
-from feedrec.utils.io import write_json, write_parquet  # noqa: E402
+from feedrec.utils.io import write_json, write_parquet
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
@@ -74,6 +71,9 @@ def save_run(cfg: DictConfig, path: Path, meta: dict, split: str, metrics: dict[
     clean = {k: None if isinstance(v, float) and math.isnan(v) else v for k, v in metrics.items()}
     result["metrics"][split] = {**clean, "git_sha": sha}
     write_json(result, path / "result.json")
+
+    os.environ.setdefault("MLFLOW_DISABLE_TELEMETRY", "true")  # 必须在导入 mlflow 之前
+    import mlflow
 
     store = Path(cfg.work_dir).resolve() / "mlruns"
     store.mkdir(parents=True, exist_ok=True)
