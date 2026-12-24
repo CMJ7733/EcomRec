@@ -1,11 +1,17 @@
 """数据契约：任何一项不满足都终止流程"""
 from __future__ import annotations
 
+from datetime import timedelta
+from typing import TYPE_CHECKING
+
 import polars as pl
 from omegaconf import DictConfig
 
 from feedrec.data.schema import FORBIDDEN_COLUMNS, OUTCOME_COLUMNS
 from feedrec.data.split import SPLITS
+
+if TYPE_CHECKING:
+    from feedrec.features.pipeline import FeaturePipeline
 
 
 class DataContractViolation(Exception):  # noqa: N818
@@ -36,3 +42,28 @@ def check_feature_columns(names: list[str]) -> None:
     bad = [n for n in names if n.removesuffix("_idx") in FORBIDDEN_COLUMNS | OUTCOME_COLUMNS]
     if bad:
         raise DataContractViolation(f"特征中含禁用列：{bad}")
+
+
+def check_rolling_integrity(pipeline: FeaturePipeline, log: pl.DataFrame, rows: pl.DataFrame) -> None:
+    """抽样核对：从管线输出还原的滚动长播率，须等于逐行过滤原始日志重算的结果"""
+    out = pipeline.transform(rows)
+    for prefix, key in (("video", "video_id"), ("user", "user_id")):
+        mean0, strength = pipeline.prior(prefix, "long_view")
+        for w in pipeline.windows:
+            col = f"{prefix}_long_view_{w}d"
+            mean, std = pipeline.scaler[col]
+            for r in out.select(key, "date", col).to_dicts():
+                hist = log.filter(
+                    (pl.col(key) == r[key]) & (pl.col("date") < r["date"])
+                    & (pl.col("date") >= r["date"] - timedelta(days=w)))
+                want = (hist["long_view"].sum() + mean0 * strength) / (hist.height + strength)
+                if abs(r[col] * std + mean - want) > 1e-5:
+                    raise DataContractViolation(f"滚动统计与重算不一致：{col} {r}，应为 {want:.6f}")
+
+
+def check_parity(pipeline: FeaturePipeline, rows: pl.DataFrame) -> None:
+    """离线批量与逐行在线计算必须一致"""
+    batch = pipeline.transform(rows)
+    for i in range(rows.height):
+        if not pipeline.transform(rows[i]).equals(batch[i]):
+            raise DataContractViolation(f"第 {i} 行离线与在线特征不一致")

@@ -31,6 +31,12 @@ def estimate_prior(log: pl.DataFrame, keys: list[str], target: str) -> tuple[flo
     return mean, min(max(1 / rho - 1, _MIN_STRENGTH), _MAX_STRENGTH)
 
 
+def _percentile_rank(col: str) -> pl.Expr:
+    """当日有曝光的实体间的分位 (0, 1]；窗口内零曝光记 0，与未出现过的实体一致"""
+    imp = pl.when(pl.col(col) > 0).then(pl.col(col))
+    return (imp.rank("max").over("date") / imp.count().over("date")).fill_null(0.0)
+
+
 def rolling_table(
     log: pl.DataFrame,
     keys: list[str],
@@ -59,6 +65,5 @@ def rolling_table(
         *[((pl.col(f"{t}_pos_{w}") + priors[t][0] * priors[t][1])
            / (pl.col(f"{t}_n_{w}") + priors[t][1])).alias(f"{prefix}_{t}_{w}d")
           for w in windows for t in targets],
-        *[(pl.col(f"imp_{w}").rank("max").over("date") / pl.len().over("date"))
-          .alias(f"{prefix}_imp_rank_{w}d") for w in windows],
+        *[_percentile_rank(f"imp_{w}").alias(f"{prefix}_imp_rank_{w}d") for w in windows],
     )

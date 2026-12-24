@@ -70,3 +70,11 @@ def test_prior_strength_adapts():
     _, loose = strength(rng.beta(1, 2, 300))
     assert mean == pytest.approx(0.3, abs=0.02)
     assert loose == pytest.approx(3, abs=1) and tight > 10 * loose
+
+
+def test_rank_is_zero_without_impressions_in_window():
+    log = _log([("a", "2022-04-08", 1), ("b", "2022-04-10", 0)])
+    t = rolling_table(log, ["video_id"], ["is_click"], [1, 3], P, "video")
+    row = _at(t, date(2022, 4, 11), "a")
+    assert row["video_imp_rank_1d"] == 0.0 and row["video_imp_rank_3d"] == 1.0
+    assert _at(t, date(2022, 4, 11), "b")["video_imp_rank_1d"] == 1.0

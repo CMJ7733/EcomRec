@@ -5,7 +5,10 @@ import pytest
 
 from feedrec.config import load_config
 from feedrec.data.convert import convert_raw
+from feedrec.data.labels import add_labels
+from feedrec.data.split import assign_split
 from feedrec.data.synthetic import make_synthetic
+from feedrec.features.pipeline import build_pipeline
 
 
 @pytest.fixture(scope="session")
@@ -30,3 +33,15 @@ def interim_dir(raw_dir, tmp_path_factory):
 @pytest.fixture(scope="session")
 def log(interim_dir):
     return pl.read_parquet(interim_dir / "log.parquet")
+
+
+@pytest.fixture(scope="session")
+def tables(log, interim_dir, cfg):
+    """(带标签与切分的日志, 用户表, 视频表)"""
+    df = add_labels(assign_split(log, cfg), list(cfg.single_column_tabs))
+    return df, pl.read_parquet(interim_dir / "users.parquet"), pl.read_parquet(interim_dir / "videos.parquet")
+
+
+@pytest.fixture(scope="session")
+def pipe(tables, cfg):
+    return build_pipeline(cfg, *tables)
