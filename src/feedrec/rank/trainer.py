@@ -1,189 +1,182 @@
-"""通用深度模型训练循环：支持 AMP 混合精度、EarlyStopping、LR Scheduler"""
+"""可断点续训的训练循环。本模块不得导入 lightgbm"""
 from __future__ import annotations
 
+import copy
+import math
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
+import polars as pl
 import torch
 import torch.nn as nn
-from torch.amp import GradScaler, autocast
-from torch.utils.data import DataLoader, TensorDataset
-from tqdm.auto import tqdm
+from omegaconf import DictConfig
 
-from feedrec.eval.rank_metrics import compute_auc, compute_logloss
+from feedrec.eval.rank_metrics import compute_auc, gauc, per_user_auc
+from feedrec.features.pipeline import FeaturePipeline
+from feedrec.rank.deepfm import DeepFM
 from feedrec.utils.device import pick_device
+from feedrec.utils.io import atomic_write
 from feedrec.utils.logger import get_logger
 from feedrec.utils.seed import set_seed
 
 log = get_logger(__name__)
 
 
-class EarlyStopping:
-    def __init__(self, patience: int = 3, min_delta: float = 1e-4):
-        self.patience = patience
-        self.min_delta = min_delta
-        self.best_score = None
-        self.counter = 0
-        self.best_state: dict | None = None
-
-    def step(self, score: float, model: nn.Module) -> bool:
-        """Returns True if training should stop."""
-        if self.best_score is None or score > self.best_score + self.min_delta:
-            self.best_score = score
-            self.counter = 0
-            import copy
-            self.best_state = copy.deepcopy(model.state_dict())
-        else:
-            self.counter += 1
-        return self.counter >= self.patience
-
-    def restore_best(self, model: nn.Module) -> None:
-        if self.best_state is not None:
-            model.load_state_dict(self.best_state)
+class TensorData(NamedTuple):
+    dense: torch.Tensor
+    sparse: torch.Tensor
+    y: torch.Tensor
+    user_id: np.ndarray  # 原始用户编号，只用于 GAUC 分组
 
 
-def prepare_tensors(
-    df,  # polars DataFrame
-    dense_features: list[str],
-    sparse_features: list[str],
-) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-    """将 polars DataFrame 转为 (dense_tensor, sparse_tensor, label_tensor)"""
-    dense_arr = df.select(dense_features).to_numpy()
-    dense_arr = np.nan_to_num(dense_arr, nan=0.0)
-    sparse_arr = df.select(sparse_features).to_numpy()
-    sparse_arr = np.nan_to_num(sparse_arr, nan=0).astype(np.int64)
-    dense = torch.tensor(dense_arr, dtype=torch.float32)
-    sparse = torch.tensor(sparse_arr, dtype=torch.long)
-    labels = torch.tensor(df["label"].to_numpy(), dtype=torch.float32)
-    return dense, sparse, labels
+def to_tensors(df: pl.DataFrame, dense: list[str], sparse: list[str], target: str) -> TensorData:
+    """数据整体放到设备上，训练时按索引取批"""
+    device = pick_device()
+    return TensorData(
+        torch.tensor(df.select(dense).to_numpy(), dtype=torch.float32, device=device),
+        torch.tensor(df.select(sparse).to_numpy(), dtype=torch.long, device=device),
+        torch.tensor(df[target].to_numpy(), dtype=torch.float32, device=device),
+        df["user_id"].to_numpy(),
+    )
 
 
-def train_epoch(
-    model: nn.Module,
-    loader: DataLoader,
-    optimizer: torch.optim.Optimizer,
-    criterion: nn.Module,
-    device: torch.device,
-    scaler: GradScaler | None,
-    desc: str = "train",
-) -> float:
-    model.train()
-    total_loss = 0.0
-    pbar = tqdm(loader, desc=desc, leave=False, unit="batch")
-    for dense, sparse, labels in pbar:
-        dense, sparse, labels = dense.to(device), sparse.to(device), labels.to(device)
-        optimizer.zero_grad()
-        if scaler is not None:
-            with autocast(device_type="cuda"):
-                preds = model(dense, sparse).squeeze(-1)
-                loss = criterion(preds, labels)
-            scaler.scale(loss).backward()
-            scaler.step(optimizer)
-            scaler.update()
-        else:
-            preds = model(dense, sparse).squeeze(-1)
-            loss = criterion(preds, labels)
-            loss.backward()
-            optimizer.step()
-        total_loss += loss.item()
-        pbar.set_postfix(loss=f"{loss.item():.4f}")
-    return total_loss / len(loader)
+def _amp_dtype(device: torch.device) -> torch.dtype | None:
+    if device.type != "cuda":
+        return None
+    return torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
 
 
-@torch.no_grad()
-def evaluate(
-    model: nn.Module,
-    loader: DataLoader,
-    device: torch.device,
-) -> tuple[float, float]:
-    """返回 (AUC, LogLoss)"""
+def predict(model: nn.Module, data: TensorData, batch_size: int) -> np.ndarray:
     model.eval()
-    all_preds, all_labels = [], []
-    for dense, sparse, labels in tqdm(loader, desc="eval", leave=False, unit="batch"):
-        dense, sparse = dense.to(device), sparse.to(device)
-        preds = torch.sigmoid(model(dense, sparse)).squeeze(-1).cpu().numpy()
-        all_preds.append(preds)
-        all_labels.append(labels.numpy())
-    preds_arr = np.concatenate(all_preds)
-    labels_arr = np.concatenate(all_labels)
-    return compute_auc(labels_arr, preds_arr), compute_logloss(labels_arr, preds_arr)
+    with torch.no_grad():
+        out = [torch.sigmoid(model(d, s)) for d, s in
+               zip(data.dense.split(batch_size), data.sparse.split(batch_size))]
+    return torch.cat(out).cpu().numpy().astype(np.float64)
+
+
+def _valid_score(model: nn.Module, valid: TensorData, batch_size: int) -> float:
+    """早停指标：GAUC；没有有效用户时退回全局 AUC，再不行记 0"""
+    y, p = valid.y.cpu().numpy(), predict(model, valid, batch_size)
+    score = gauc(per_user_auc(y, p, valid.user_id))
+    if math.isnan(score):
+        score = compute_auc(y, p)
+    return 0.0 if math.isnan(score) else score
+
+
+def _rng_state() -> dict:
+    return {"cpu": torch.get_rng_state(),
+            "cuda": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else []}
+
+
+def _load_checkpoint(path: Path, device: torch.device) -> dict | None:
+    if not path.exists():
+        return None
+    try:
+        return torch.load(path, map_location=device, weights_only=True)
+    except Exception as e:  # 损坏的检查点不应阻止训练
+        log.warning(f"检查点无法读取，从头训练：{path}（{e}）")
+        return None
 
 
 def train_model(
-    model: nn.Module,
-    train_df,
-    valid_df,
-    dense_features: list[str],
-    sparse_features: list[str],
-    epochs: int = 20,
-    batch_size: int = 2048,
-    lr: float = 1e-3,
-    patience: int = 3,
-    use_amp: bool = True,
-    save_path: str | None = None,
-    random_state: int = 42,
-    sample_ratio: float = 1.0,
+    model: nn.Module, train: TensorData, valid: TensorData, cfg: DictConfig, ckpt_dir: Path, seed: int,
 ) -> dict[str, list[float]]:
-    """
-    训练深度排序模型。
+    """训练并恢复验证集最优权重。ckpt_dir/last.pt 存在时自动续训。cfg 为 cfg.deepfm"""
+    device = train.dense.device
+    model.to(device)
+    opt = torch.optim.AdamW(model.parameters(), lr=cfg.lr, weight_decay=cfg.weight_decay)
+    amp = _amp_dtype(device)
+    scaler = torch.amp.GradScaler("cuda", enabled=amp == torch.float16)
+    loss_fn = nn.BCEWithLogitsLoss()
+    history: dict[str, list[float]] = {"train_loss": [], "valid_score": []}
+    best_state, best, bad, start = None, -math.inf, 0, 0
 
-    Args:
-        sample_ratio: 训练集下采样比例，如 0.1 表示只用 10% 数据训练，加速调试。
+    ckpt_path = Path(ckpt_dir) / "last.pt"
+    if ckpt := _load_checkpoint(ckpt_path, device):
+        model.load_state_dict(ckpt["model"])
+        opt.load_state_dict(ckpt["opt"])
+        scaler.load_state_dict(ckpt["scaler"])
+        history, best_state = ckpt["history"], ckpt["best_state"]
+        best, bad, start = ckpt["best"], ckpt["bad"], ckpt["epoch"]
+        torch.set_rng_state(ckpt["rng"]["cpu"].cpu())
+        if ckpt["rng"]["cuda"] and device.type == "cuda":
+            torch.cuda.set_rng_state_all([s.cpu() for s in ckpt["rng"]["cuda"]])
+        log.info(f"从第 {start} 轮之后继续训练")
 
-    Returns:
-        history dict，含 train_loss, val_auc, val_logloss 列表
-    """
-    set_seed(random_state)
-    device = pick_device()
-    log.info(f"训练设备：{device}")
-
-    model = model.to(device)
-    criterion = nn.BCEWithLogitsLoss()
-    optimizer = torch.optim.Adam(model.parameters(), lr=lr)
-    scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, patience=1, factor=0.5)
-    scaler = GradScaler(device="cuda") if (use_amp and device.type == "cuda") else None
-    early_stop = EarlyStopping(patience=patience)
-
-    # 训练集下采样
-    if sample_ratio < 1.0:
-        n = len(train_df)
-        n_sample = max(int(n * sample_ratio), 1)
-        train_df = train_df.sample(n=n_sample, seed=random_state)
-        log.info(f"训练集下采样：{n:,} → {len(train_df):,}（比例={sample_ratio}）")
-
-    # 构建 DataLoader
-    train_dense, train_sparse, train_labels = prepare_tensors(train_df, dense_features, sparse_features)
-    val_dense, val_sparse, val_labels = prepare_tensors(valid_df, dense_features, sparse_features)
-    pin = device.type == "cuda"
-    # macOS fork 多进程不稳定，非 CUDA 环境用主进程 DataLoader
-    nw = 4 if device.type == "cuda" else 0
-    train_loader = DataLoader(TensorDataset(train_dense, train_sparse, train_labels),
-                              batch_size=batch_size, shuffle=True, num_workers=nw, pin_memory=pin)
-    val_loader = DataLoader(TensorDataset(val_dense, val_sparse, val_labels),
-                            batch_size=batch_size * 2, shuffle=False, num_workers=nw, pin_memory=pin)
-
-    history = {"train_loss": [], "val_auc": [], "val_logloss": []}
-
-    for epoch in range(1, epochs + 1):
-        train_loss = train_epoch(model, train_loader, optimizer, criterion, device, scaler,
-                                  desc=f"epoch {epoch}/{epochs}")
-        val_auc, val_logloss = evaluate(model, val_loader, device)
-        scheduler.step(val_logloss)
-
-        history["train_loss"].append(train_loss)
-        history["val_auc"].append(val_auc)
-        history["val_logloss"].append(val_logloss)
-
-        log.info(f"Epoch {epoch:02d}/{epochs} | loss={train_loss:.4f} | val_auc={val_auc:.4f} | val_logloss={val_logloss:.4f}")
-
-        if early_stop.step(val_auc, model):
-            log.info(f"Early stopping 触发（patience={patience}），最优 AUC={early_stop.best_score:.4f}")
-            early_stop.restore_best(model)
+    for epoch in range(start, cfg.epochs):
+        if bad >= cfg.patience:
             break
+        model.train()
+        # 洗牌只由种子和轮次决定，不受其他随机操作影响
+        order = torch.randperm(train.y.shape[0], generator=torch.Generator().manual_seed(seed + epoch))
+        total = torch.zeros((), device=device)
+        for idx in order.to(device).split(cfg.batch_size):
+            if idx.numel() < 2:  # BatchNorm 至少需要两条样本
+                continue
+            opt.zero_grad(set_to_none=True)
+            with torch.autocast(device.type, dtype=amp, enabled=amp is not None):
+                loss = loss_fn(model(train.dense[idx], train.sparse[idx]), train.y[idx])
+            scaler.scale(loss).backward()
+            scaler.step(opt)
+            scaler.update()
+            total += loss.detach() * idx.numel()
 
-    if save_path:
-        Path(save_path).parent.mkdir(parents=True, exist_ok=True)
-        torch.save(model.state_dict(), save_path)
-        log.info(f"模型已保存到 {save_path}")
+        score = _valid_score(model, valid, cfg.batch_size * 4)
+        history["train_loss"].append(total.item() / train.y.shape[0])
+        history["valid_score"].append(score)
+        log.info(f"第 {epoch + 1}/{cfg.epochs} 轮 loss={history['train_loss'][-1]:.4f} 验证={score:.4f}")
+        if score > best:
+            best, bad, best_state = score, 0, copy.deepcopy(model.state_dict())
+        else:
+            bad += 1
+        state = {
+            "model": model.state_dict(), "opt": opt.state_dict(), "scaler": scaler.state_dict(),
+            "history": history, "best_state": best_state, "best": best, "bad": bad,
+            "epoch": epoch + 1, "rng": _rng_state(),  # 在验证之后保存
+        }
+        atomic_write(ckpt_path, lambda p, s=state: torch.save(s, p))
 
+    model.load_state_dict(best_state)
     return history
+
+
+class DeepFMRanker:
+    filename = "deepfm.pt"
+
+    def __init__(self, cfg: DictConfig, pipe: FeaturePipeline) -> None:
+        self._cfg, self._pipe = cfg.deepfm, pipe
+        self.checkpoint_dir: Path | None = None  # 由调用方设置
+        self._model: DeepFM | None = None
+
+    def _build(self) -> DeepFM:
+        c, p = self._cfg, self._pipe
+        return DeepFM(len(p.dense), [p.vocab_sizes[s] for s in p.sparse], c.embedding_dim, list(c.hidden), c.dropout)
+
+    def _tensors(self, df: pl.DataFrame, target: str) -> TensorData:
+        return to_tensors(df, self._pipe.dense, self._pipe.sparse, target)
+
+    def fit(self, train: pl.DataFrame, valid: pl.DataFrame, target: str, seed: int) -> DeepFMRanker:
+        set_seed(seed)
+        self._model = self._build()
+        train_model(self._model, self._tensors(train, target), self._tensors(valid, target),
+                    self._cfg, self.checkpoint_dir, seed)
+        return self
+
+    def predict(self, df: pl.DataFrame) -> np.ndarray:
+        # 标签不参与预测，用占位列
+        data = self._tensors(df.with_columns(_y=pl.lit(0.0)), "_y")
+        return predict(self._model, data, self._cfg.batch_size * 4)
+
+    def save(self, path: Path) -> None:
+        atomic_write(path / self.filename, lambda p: torch.save(self._model.state_dict(), p))
+        (path / "last.pt").unlink(missing_ok=True)
+
+    def load(self, path: Path) -> DeepFMRanker:
+        f = path / self.filename
+        if not f.exists():
+            raise FileNotFoundError(f"{f} 不存在，请先运行 stage=valid")
+        device = pick_device()
+        self._model = self._build().to(device)
+        self._model.load_state_dict(torch.load(f, map_location=device, weights_only=True))
+        return self
