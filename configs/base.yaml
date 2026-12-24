@@ -1,5 +1,6 @@
 # 公共配置；profile 配置（pure / smoke）覆盖同名项
 work_dir: work
+report_dir: reports
 local_cache: null          # Colab 上设为本地磁盘路径，训练前把特征从 Drive 复制过来
 seeds: [42, 2026, 7733]
 n_boot: 1000

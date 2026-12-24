@@ -9,7 +9,7 @@ from pathlib import Path
 from omegaconf import DictConfig, OmegaConf
 
 CONFIG_DIR = Path(__file__).resolve().parents[2] / "configs"
-_PATH_KEYS = ("work_dir", "local_cache")
+_PATH_KEYS = ("work_dir", "report_dir", "local_cache")
 
 
 def load_config(profile: str, overrides: Sequence[str] = ()) -> DictConfig:
