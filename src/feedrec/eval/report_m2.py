@@ -36,6 +36,7 @@ from feedrec.eval.results import (
     load_predictions,
     load_result,
     net_run_dir,
+    run_dir,
     run_hash,
 )
 from feedrec.eval.watch_metrics import top1_duration, user_day_xauc
@@ -69,9 +70,9 @@ class _Collector:
     def results(self, model: str) -> list[dict]:
         return [load_result(net_run_dir(self.cfg, model, s)) for s in self.seeds]
 
-    # ---- 多目标与 tab 门控 ----
+    # ---- 多目标、tab 门控、与 M1 对比 ----
 
-    def multitask(self, split: str) -> tuple[dict, dict]:
+    def multitask(self, split: str) -> tuple[dict, dict, dict]:
         targets = list(self.cfg.net.targets)
         tables: dict[str, dict[str, SeedTables]] = {t: {m: [] for m in MTL_MODELS} for t in targets}
         for m in MTL_MODELS:
@@ -85,8 +86,13 @@ class _Collector:
                                          for k in ("gauc_group", "auc", "logloss", "valid_user_ratio")}}
                     for m, c in compared.items()]
 
+        vs_m1 = {}
+        for t in self.cfg.targets:
+            m1 = [_auc_table(load_predictions(run_dir(self.cfg, "deepfm", t, s), split), "y", "score") for s in self.seeds]
+            compared = _compare({"deepfm": m1, **tables[t]}, "deepfm", self.n_boot)
+            vs_m1[t] = [{"model": m, **c} for m, c in compared.items()]
         return ({t: rows(t, ("single", "mmoe", "ple")) for t in targets},
-                {t: rows(t, ("mmoe", "mmoe_tab")) for t in targets})
+                {t: rows(t, ("mmoe", "mmoe_tab")) for t in targets}, vs_m1)
 
     # ---- 时长 ----
 
@@ -116,14 +122,24 @@ class _Collector:
                             if p.height else float("nan") for p in parts]
             top[name], strata[name] = float(np.mean(tops)), np.mean(layered, axis=0).tolist()
 
+        # 参照：不用模型的排序、真实播放时长的排序、验证集中位数
+        play = pred["play_ms"].to_numpy()
+        xauc["duration_only"] = [user_day_xauc(play, dur, u, d)] * len(self.seeds)
+        lv["duration_only"] = [_auc_table(pred, "long_view", "duration_ms")] * len(self.seeds)
+        top["duration_only"] = top1_duration(dur, dur, u, d)[0]
+        constant = next(iter(self.preds("wt_log", "valid")))["play_ms"].median()
+
         x = _compare(xauc, "wt_log", self.n_boot)
         v = _compare(lv, "wt_log", self.n_boot)
         mae = {name: mean_metric(self.results(model), split, "mae") for name, model, _ in variants}
-        mae["d2q_quantile"] = float("nan")  # 分位数不是秒数
+        mae |= {"d2q_quantile": float("nan"), "duration_only": float("nan")}  # 不是播放秒数的预测
         rows = [{"model": m, "xauc": x[m]["gauc"], "xauc_diff": x[m]["diff"], "mae": mae[m],
                  "long_view": v[m]["gauc"], "long_view_diff": v[m]["diff"], "top1_duration": top[m] / 1000}
                 for m in x]
-        return rows, {"avg_duration": avg / 1000, "strata": strata, "coverage": coverage}
+        return rows, {
+            "avg_duration": avg / 1000, "strata": strata, "coverage": coverage,
+            "true_top1_duration": top1_duration(play, dur, u, d)[0] / 1000,
+            "constant": constant / 1000, "constant_mae": float(np.abs(play - constant).mean()) / 1000}
 
     # ---- 校准与融合 ----
 
@@ -197,6 +213,8 @@ def collect_m2(cfg: DictConfig) -> dict:
     if len(shas) > 1:
         raise ValueError(f"两个测试切分来自不同的代码提交：{sorted(shas)}")
     train_shas = checked["test_biased"][1]
+    m1_runs = {("deepfm", t, s): run_dir(cfg, "deepfm", t, s) for t in cfg.targets for s in cfg.seeds}
+    m1_sha, m1_train = [check_runs(m1_runs, split) for split in TEST_SPLITS][0]
 
     c = _Collector(cfg)
     selected, scores = select_model(cfg)
@@ -206,10 +224,10 @@ def collect_m2(cfg: DictConfig) -> dict:
 
     splits = {}
     for split in TEST_SPLITS:
-        multitask, tab_gate = c.multitask(split)
+        multitask, tab_gate, vs_m1 = c.multitask(split)
         watch, layers = c.watch(split, edges)
         splits[split] = {
-            "multitask": multitask, "tab_gate": tab_gate, "watch": watch, "watch_layers": layers,
+            "multitask": multitask, "tab_gate": tab_gate, "vs_m1": vs_m1, "watch": watch, "watch_layers": layers,
             "calibration": c.calibration(selected, split, fitted),
             "fusion": c.fusion(c.calibrated(selected, split, fitted["platt"]), weights, best),
         }
@@ -220,6 +238,7 @@ def collect_m2(cfg: DictConfig) -> dict:
             "duration_edges": [e / 1000 for e in edges], "seeds": list(cfg.seeds), "n_boot": cfg.n_boot,
             "features": load_manifest(cfg)["build_id"], "git_sha": shas.pop(),
             "runs": {m: {"hash": run_hash(cfg, m), "train_sha": train_shas[m]} for m in models},
+            "m1": {"hash": run_hash(cfg, "deepfm"), "train_sha": m1_train["deepfm"], "git_sha": m1_sha},
             "params": {m: {k: c.results(m)[0]["metrics"]["valid"][k]
                            for k in ("n_nets", "params_non_embedding", "params_total")} for m in MTL_MODELS},
         },
@@ -269,7 +288,9 @@ def _render_watch(meta: dict) -> Callable[[dict], list[str]]:
             *_table(["模型", "XAUC（95% CI）", "相对基线 XAUC", "MAE（秒）", "长播 GAUC（95% CI）", "相对基线长播 GAUC", "首位视频时长（秒）"], (
                 [r["model"], fmt_ci(r["xauc"]), fmt_diff(r["xauc_diff"]), fmt_num(r["mae"]), fmt_ci(r["long_view"]),
                  fmt_diff(r["long_view_diff"]), f"{r['top1_duration']:.2f}"] for r in data["watch"])),
-            f"组内平均时长：{extra['avg_duration']:.2f} 秒。首位视频时长高于它，说明排序偏向长视频。", "",
+            f"参照：组内平均时长 {extra['avg_duration']:.2f} 秒；按真实播放时长排序，首位视频平均 {extra['true_top1_duration']:.2f} 秒，"
+            "模型高于后者才说明偏向长视频。"
+            f"固定预测 {extra['constant']:.2f} 秒（验证集播放中位数）的 MAE 为 {extra['constant_mae']:.4f} 秒。", "",
             "按视频时长分层的长播 GAUC：", "",
             *_table(["模型", *layers], [
                 *([m, *map(fmt_num, v)] for m, v in extra["strata"].items()),
@@ -310,6 +331,7 @@ def render_m2(report: dict) -> str:
     lines += _both_splits(report, "3. 时长（基线 wt_log，只含单列 tab）", _render_watch(meta))
     lines += _both_splits(report, f"4. 校准（{meta['selected']}）", _render_calibration)
     lines += _both_splits(report, f"5. 融合（{meta['selected']}，Platt 校准后）", _render_fusion(meta["best_route"]))
+    lines += _both_splits(report, "6. 与 M1 DeepFM 对比（基线 deepfm）", _render_targets("vs_m1", full=False))
 
     scores = "；".join(f"{m} {fmt_num(s)}" for m, s in meta["select_scores"].items())
     weights = "，".join(f"{TARGET_NAMES[r]} {w:g}" for r, w in zip(ROUTES, meta["weights"]))
@@ -321,9 +343,12 @@ def render_m2(report: dict) -> str:
         "- 选模、校准和融合权重只用普通流量的验证集。随机流量的正样本率不同，校准在那里不保证有效。",
         "- 多目标模型按点击、长播、秒滑的平均 GAUC 早停；单塔的点赞网络按自己的 GAUC 早停。",
         "- 可计算点赞 GAUC 的用户很少，点赞结果只作参考。",
-        "- WLR 的几率高估时长，不报告 MAE；`d2q_quantile` 是同时长视频中的分位，不是秒数。", "",
+        "- WLR 的几率高估时长，不报告 MAE；`d2q_quantile` 是同时长视频中的分位，不是秒数。",
+        "- `duration_only` 只按视频时长从长到短排序，不使用模型。",
+        "- DeepFM 的结构与每个目标单独早停的方式都和 M2 不同，第 6 节不是单一因素的对比。", "",
         f"选中模型：{meta['selected']}（验证集三项平均：{scores}）。融合权重：{weights}。单独校准的 tab：{tabs}。", "",
         f"种子：{', '.join(map(str, meta['seeds']))}；按用户 bootstrap {meta['n_boot']} 次；特征 `{meta['features']}`；"
-        f"测试提交 `{meta['git_sha']}`。运行标识与训练提交：{runs}",
+        f"测试提交 `{meta['git_sha']}`。运行标识与训练提交：{runs}。"
+        f"M1 DeepFM `{meta['m1']['hash']}`@`{meta['m1']['train_sha']}`，测试提交 `{meta['m1']['git_sha']}`",
     ]
     return "\n".join(lines) + "\n"

@@ -19,9 +19,11 @@ from feedrec.eval.results import (
     evaluate,
     load_predictions,
     net_run_dir,
+    run_dir,
     save_predictions,
     save_run,
 )
+from feedrec.eval.watch_metrics import top1_duration, user_day_xauc
 from feedrec.features.store import feature_dir, write_manifest
 
 TARGETS = ("is_click", "long_view", "is_like", "is_skip")
@@ -93,6 +95,13 @@ def m2(tmp_path, monkeypatch):
         for s in cfg.seeds:
             for sp in SPLITS:
                 write(m, s, sp, _joint(m, s, sp))
+    for s in cfg.seeds:
+        for sp in SPLITS:
+            pred = _joint("mmoe", s, sp)
+            for t in cfg.targets:
+                d = run_dir(cfg, "deepfm", t, s)
+                save_predictions(d, sp, pred.select("user_id", "date", y=t, score=f"p_{t}"))
+                save_run(cfg, d, {"model": "deepfm", "target": t, "seed": s}, sp, {"n": pred.height})
     return SimpleNamespace(cfg=cfg, write=write, rewrite=rewrite)
 
 
@@ -183,6 +192,9 @@ def test_composite_bootstrap_ignores_empty_resamples():
 
 def test_nan_is_dash(m2):
     m2.rewrite(MTL_MODELS, ["test_biased"], lambda p: p.with_columns(is_like=0))
+    for s in m2.cfg.seeds:  # 标签来自同一份数据，M1 的预测文件也要一致
+        d = run_dir(m2.cfg, "deepfm", "is_like", s)
+        save_predictions(d, "test_biased", load_predictions(d, "test_biased").with_columns(y=0))
     md = render_m2(collect_m2(m2.cfg))
     assert "—" in md and "nan" not in md
 
@@ -207,4 +219,37 @@ def test_undefined_selection_score_is_rejected(m2):
     """没有选模指标的模型不能参与比较：max 遇到 nan 时结果取决于顺序"""
     m2.rewrite(["single"], ["valid"], lambda p: p.with_columns(is_click=0))
     with pytest.raises(ValueError, match="single"):
+        collect_m2(m2.cfg)
+
+
+def test_watch_references(m2):
+    """没有参照就看不出时长模型是否比简单规则好；常数只能取自验证集"""
+    r = collect_m2(m2.cfg)
+    split = r["splits"]["test_random"]
+    d = net_run_dir(m2.cfg, "wt_log", m2.cfg.seeds[0])
+    p, valid = load_predictions(d, "test_random"), load_predictions(d, "valid")
+    play, dur, u, day = (p[c].to_numpy() for c in ("play_ms", "duration_ms", "user_id", "date"))
+    ref, const = split["watch_layers"], valid["play_ms"].median()
+    assert ref["constant"] == pytest.approx(const / 1000)
+    assert ref["constant_mae"] == pytest.approx(np.abs(play - const).mean() / 1000)
+    assert ref["true_top1_duration"] == pytest.approx(top1_duration(play, dur, u, day)[0] / 1000)
+    row = next(x for x in split["watch"] if x["model"] == "duration_only")
+    assert row["xauc"].mean == pytest.approx(gauc(user_day_xauc(play, dur, u, day)))
+    assert "说明排序偏向长视频" not in render_m2(r)
+
+
+def test_compares_with_m1_deepfm(m2):
+    """夹具中 DeepFM 的预测与 mmoe 相同，差值必须为 0"""
+    r = collect_m2(m2.cfg)
+    for split in r["splits"].values():
+        assert set(split["vs_m1"]) == set(m2.cfg.targets)
+        for rows in split["vs_m1"].values():
+            assert rows[0]["model"] == "deepfm" and rows[0]["diff"] is None
+            assert next(x for x in rows if x["model"] == "mmoe")["diff"].mean == 0
+            assert next(x for x in rows if x["model"] == "ple")["diff"].mean > 0
+
+
+def test_missing_m1_run_is_listed(m2):
+    (run_dir(m2.cfg, "deepfm", "long_view", 42) / "result.json").unlink()
+    with pytest.raises(FileNotFoundError, match="deepfm-long_view-s42"):
         collect_m2(m2.cfg)
