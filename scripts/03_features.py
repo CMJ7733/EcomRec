@@ -11,7 +11,7 @@ from feedrec.data.labels import add_labels
 from feedrec.data.schema import TARGETS
 from feedrec.data.split import assign_split
 from feedrec.features.pipeline import INPUT_COLUMNS, build_pipeline
-from feedrec.features.store import feature_dir, fingerprint, write_manifest
+from feedrec.features.store import SPLIT_FILTERS, feature_dir, fingerprint, write_manifest
 from feedrec.quality.contracts import (
     check_feature_columns,
     check_parity,
@@ -23,9 +23,6 @@ from feedrec.utils.io import read_parquet, write_parquet
 from feedrec.utils.logger import get_logger
 
 log = get_logger(__name__)
-
-# 输出名 → (切分, 是否随机流量)
-OUTPUTS = {"train": ("train", 0), "valid": ("valid", 0), "test_biased": ("test", 0), "test_random": ("test", 1)}
 
 
 def main() -> None:
@@ -47,7 +44,7 @@ def main() -> None:
     out = feature_dir(cfg)
     (out / "manifest.json").unlink(missing_ok=True)  # 重建期间视为不完整
     pipe.save(out / "pipeline")
-    for name, (split, rand) in OUTPUTS.items():
+    for name, (split, rand) in SPLIT_FILTERS.items():
         rows = df.filter((pl.col("split") == split) & (pl.col("is_rand") == rand))
         write_parquet(pipe.transform(rows.select(*INPUT_COLUMNS, "time_ms", *TARGETS)), out / f"{name}.parquet")
         log.info(f"{name}：{rows.height:,} 条")

@@ -11,11 +11,17 @@ import torch
 
 from feedrec.config import load_config
 from feedrec.data.schema import TARGETS
-from feedrec.eval.results import is_done, load_predictions, load_result, net_run_dir
+from feedrec.eval.results import (
+    WATCH_MODELS,
+    is_done,
+    load_predictions,
+    load_result,
+    net_run_dir,
+)
 from feedrec.features.pipeline import INPUT_COLUMNS
 from feedrec.features.store import write_manifest
 from feedrec.rank import net_run, trainer
-from feedrec.rank.net_run import run_net
+from feedrec.rank.net_run import WatchRunner, run_net
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -150,3 +156,47 @@ def test_outcomes_never_reach_the_network(env):
     after = env.pred("mmoe_tab", "test_biased")
     p = [f"p_{t}" for t in TARGETS]
     assert after.select(p).equals(before.select(p)) and not after["is_click"].equals(before["is_click"])
+
+
+@pytest.mark.parametrize("model", WATCH_MODELS)
+def test_watch_only_uses_single_column(env, model):
+    env.run(model, "valid")
+    env.run(model, "test")
+    for split in ("valid", "test_random"):
+        pred, df = env.pred(model, split), env.load(split).filter(pl.col("tab") == 1)
+        assert pred["user_id"].equals(df["user_id"]) and pred["score"].is_finite().all()
+        assert ("quantile" in pred.columns) == (model == "wt_d2q")
+    m = env.metrics(model, "valid")
+    assert 0.5 < m["xauc"] < 1 and 0 < m["long_view_gauc"] < 1
+    assert (m["mae"] is None) == (model == "wt_wlr")
+
+
+def _fixed_output(env, pipe, monkeypatch, model, values):
+    df = env.load("valid").head(len(values)).with_columns(play_time_ms=pl.lit(2000))
+    monkeypatch.setattr(net_run, "predict", lambda *a, **k: np.array(values, dtype=np.float32)[:, None].astype(np.float64))
+    r = WatchRunner(env.cfg, pipe, model)
+    r._nets["watch"] = r._build("watch")
+    return r, r.predict(df)
+
+
+def test_large_logits_stay_finite_and_ordered(env, pipe, monkeypatch):
+    _, pred = _fixed_output(env, pipe, monkeypatch, "wt_wlr", [90, 91])
+    assert pred["score"].is_finite().all() and pred["score"][0] < pred["score"][1]
+
+
+def test_log_mae_clips_but_score_does_not(env, pipe, monkeypatch):
+    r, pred = _fixed_output(env, pipe, monkeypatch, "wt_log", [-0.5, -0.2])
+    assert pred["score"][0] < pred["score"][1] < 0
+    assert r.metrics(pred)["mae"] == pytest.approx(2.0)
+
+
+def test_d2q_transform_fitted_on_train_only(make_env):
+    a, b = make_env("a"), make_env("b")
+    f = b.cfg.work_dir + "/interim/log.parquet"
+    late = pl.col("date") > pl.date(2022, 4, 24)
+    pl.read_parquet(f).with_columns(
+        play_time_ms=pl.when(late).then(pl.col("play_time_ms") * 9 + 1).otherwise("play_time_ms")).write_parquet(f)
+    for e in (a, b):
+        e.run("wt_d2q", "valid")
+    assert (a.dir("wt_d2q") / "d2q.json").read_text() == (b.dir("wt_d2q") / "d2q.json").read_text()
+    assert not a.pred("wt_d2q", "valid")["play_ms"].equals(b.pred("wt_d2q", "valid")["play_ms"])
