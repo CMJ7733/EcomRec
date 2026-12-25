@@ -44,3 +44,7 @@ def test_write_parquet_is_atomic(tmp_path, monkeypatch):
 def test_write_json_roundtrip(tmp_path):
     write_json({"指标": 0.5}, tmp_path / "a" / "b.json")
     assert "指标" in (tmp_path / "a" / "b.json").read_text(encoding="utf-8")
+
+
+def test_m2_report_does_not_import_torch():
+    assert "torch" not in _modules_after("import feedrec.eval.report_m2, feedrec.features.store")

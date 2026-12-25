@@ -55,3 +55,37 @@ def bootstrap_diff(a: list[pl.DataFrame], b: list[pl.DataFrame], n_boot: int, se
     if not ta.select("user_id", "date").equals(tb.select("user_id", "date")):
         raise ValueError("两个模型的有效用户集合不一致，无法配对比较")
     return _bootstrap(ta.with_columns(auc=ta["auc"] - tb["auc"]), n_boot, seed)
+
+
+def bootstrap_composite_diff(
+    a: dict[str, list[pl.DataFrame]], b: dict[str, list[pl.DataFrame]], n_boot: int, seed: int = 42,
+) -> CI:
+    """多个目标 GAUC 平均值的配对差值 a - b。a、b 为 {目标: 每个种子一张 user_day_auc 表}。
+
+    对各目标有效用户的并集只抽一次权重，再分别算各目标的 GAUC 差值并平均。
+    不能把各目标的表内连接：那会丢掉只对部分目标有效的组，均值与表中数字对不上。
+    """
+    per_target = []
+    for target in a:
+        ta, tb = _stack(a[target]), _stack(b[target])
+        if not ta.select("user_id", "date").equals(tb.select("user_id", "date")):
+            raise ValueError("两个模型的有效用户集合不一致，无法配对比较")
+        per_target.append(ta.with_columns(auc=ta["auc"] - tb["auc"]).group_by("user_id").agg(
+            num=(pl.col("auc") * pl.col("n")).sum(), den=pl.col("n").sum()))
+    users = np.unique(np.concatenate([t["user_id"].to_numpy() for t in per_target]))
+    num, den = np.zeros((len(per_target), users.size)), np.zeros((len(per_target), users.size))
+    for i, t in enumerate(per_target):
+        at = np.searchsorted(users, t["user_id"].to_numpy())
+        num[i, at], den[i, at] = t["num"].to_numpy(), t["den"].to_numpy()
+    if users.size == 0 or (den.sum(1) == 0).any():
+        return CI(float("nan"), float("nan"), float("nan"))
+
+    rng = np.random.default_rng(seed)
+    m, stats = users.size, []
+    for start in range(0, n_boot, _CHUNK):
+        w = rng.multinomial(m, np.full(m, 1 / m), size=min(_CHUNK, n_boot - start))
+        d = w @ den.T
+        ok = (d > 0).all(1)  # 某目标一个有效用户都没抽到时，该次重采样无定义
+        stats.append(((w @ num.T)[ok] / d[ok]).mean(1))
+    lo, hi = np.percentile(np.concatenate(stats), [2.5, 97.5])
+    return CI(float((num.sum(1) / den.sum(1)).mean()), float(lo), float(hi))

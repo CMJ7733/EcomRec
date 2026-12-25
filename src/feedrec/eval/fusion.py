@@ -11,7 +11,7 @@ from feedrec.eval.rank_metrics import gauc, user_day_auc
 
 ROUTES = ("is_click", "long_view", "is_like", "is_skip")
 # 点赞的验证 GAUC 噪声过大，只报告，不参与搜索
-_COMPOSITE = ("is_click", "long_view", "not_skip")
+COMPOSITE = ("is_click", "long_view", "not_skip")
 _EPS = 1e-6
 
 Weights = tuple[float, ...]
@@ -50,7 +50,7 @@ def route_gaucs(score: np.ndarray, pred: pl.DataFrame) -> dict[str, float]:
 
 
 def composite(gaucs: dict[str, float]) -> float:
-    return float(np.mean([gaucs[t] for t in _COMPOSITE]))
+    return float(np.mean([gaucs[t] for t in COMPOSITE]))
 
 
 def candidate_weights(grid: Sequence[float]) -> list[Weights]:
