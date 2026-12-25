@@ -12,7 +12,7 @@ def estimate_prior(log: pl.DataFrame, keys: list[str], target: str) -> tuple[flo
     实体间差异越大，强度越小，平滑越弱。只应传入训练期数据。
     """
     g = log.filter(pl.col(target).is_not_null()).group_by(keys).agg(
-        n=pl.len(), k=pl.col(target).sum())
+        n=pl.len(), k=pl.col(target).sum()).sort(keys)  # 分组顺序不固定，会改变浮点求和的末位
     total, m = g["n"].sum(), g.height
     if total == 0:
         return 0.0, _MAX_STRENGTH

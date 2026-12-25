@@ -55,7 +55,7 @@ def _load_log(data_dir: Path) -> tuple[pl.DataFrame, dict[str, int]]:
     return df.with_columns(
         date=pl.col("day"),
         play_time_ms=pl.col("play_time_ms").clip(lower_bound=0),
-    ).drop("hourmin", "day").sort("time_ms", "user_id", "video_id"), stats
+    ).drop("hourmin", "day").sort("time_ms", "user_id", "video_id", pl.all()), stats  # 前三列可能并列，用其余列定序
 
 
 def _load_videos(raw_dir: Path, data_dir: Path) -> pl.DataFrame:

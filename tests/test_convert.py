@@ -79,3 +79,19 @@ def test_negative_play_time_is_clipped(raw_dir, tmp_path):
     raw = _edit(raw_dir, tmp_path, "log_random*", 1, play_time_ms="-5")
     convert_raw(raw, tmp_path / "out")
     assert pl.read_parquet(tmp_path / "out/log.parquet")["play_time_ms"].min() == 0
+
+
+def test_output_does_not_depend_on_raw_row_order(raw_dir, tmp_path):
+    """时间、用户、视频都相同但标签不同的行也要有固定顺序，否则重建特征会让已有模型失效"""
+    raw = tmp_path / "raw"
+    shutil.copytree(raw_dir, raw)
+    path = next(raw.rglob("log_random*"))
+    df = pl.read_csv(path, infer_schema=False)
+    flip = pl.when(pl.col("is_like") == "1").then(pl.lit("0")).otherwise(pl.lit("1"))
+    df = pl.concat([df, df.head(200).with_columns(is_like=flip)])
+    out = []
+    for i, frame in enumerate((df, df.reverse())):
+        frame.write_csv(path)
+        convert_raw(raw, tmp_path / str(i))
+        out.append((tmp_path / str(i) / "log.parquet").read_bytes())
+    assert out[0] == out[1]

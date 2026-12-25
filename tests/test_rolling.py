@@ -78,3 +78,12 @@ def test_rank_is_zero_without_impressions_in_window():
     row = _at(t, date(2022, 4, 11), "a")
     assert row["video_imp_rank_1d"] == 0.0 and row["video_imp_rank_3d"] == 1.0
     assert _at(t, date(2022, 4, 11), "b")["video_imp_rank_1d"] == 1.0
+
+
+def test_prior_does_not_depend_on_row_order():
+    """浮点求和与顺序有关；末位不同也会改变特征指纹，让已有模型失效"""
+    rng = np.random.default_rng(0)
+    log = pl.DataFrame({"user_id": rng.integers(0, 20_000, 100_000), "is_click": rng.integers(0, 2, 100_000)})
+    priors = {estimate_prior(log.sample(fraction=1.0, shuffle=True, seed=s), ["user_id"], "is_click")
+              for s in range(10)}
+    assert len(priors) == 1
