@@ -41,21 +41,28 @@ def make_ranker(model: str, cfg: DictConfig, pipe: FeaturePipeline):
     return Ranker(cfg, pipe)
 
 
+def pending(path: Path, stage: str, filename: str) -> list[str]:
+    """该阶段还没完成的切分；为空时已写日志，调用方直接返回"""
+    todo = [s for s in STAGE_SPLITS[stage] if not is_done(path, s)]
+    # 模型文件丢失（例如 Drive 未同步完）且还没测试过，需要重训
+    tested = all(is_done(path, s) for s in STAGE_SPLITS["test"])
+    if stage == "valid" and not tested and not (path / filename).exists():
+        todo = STAGE_SPLITS["valid"]
+    if not todo:
+        if stage == "valid" and (sha := load_result(path)["metrics"]["valid"]["git_sha"]) != git_sha():
+            log.warning(f"{path.name} 由旧提交 {sha} 训练；若模型代码有改动，请删除该目录后重跑")
+        log.info(f"已完成，跳过：{path.name} {stage}")
+    return todo
+
+
 def run_one(
     cfg: DictConfig, pipe: FeaturePipeline, load_split: Callable[[str], pl.DataFrame],
     model: str, target: str, seed: int, stage: str,
 ) -> None:
     path = run_dir(cfg, model, target, seed)
     ranker = make_ranker(model, cfg, pipe)
-    todo = [s for s in STAGE_SPLITS[stage] if not is_done(path, s)]
-    # 模型文件丢失（例如 Drive 未同步完）且还没测试过，需要重训
-    tested = all(is_done(path, s) for s in STAGE_SPLITS["test"])
-    if stage == "valid" and not tested and not (path / ranker.filename).exists():
-        todo = STAGE_SPLITS["valid"]
+    todo = pending(path, stage, ranker.filename)
     if not todo:
-        if stage == "valid" and (sha := load_result(path)["metrics"]["valid"]["git_sha"]) != git_sha():
-            log.warning(f"{path.name} 由旧提交 {sha} 训练；若模型代码有改动，请删除该目录后重跑")
-        log.info(f"已完成，跳过：{path.name} {stage}")
         return
     path.mkdir(parents=True, exist_ok=True)
 

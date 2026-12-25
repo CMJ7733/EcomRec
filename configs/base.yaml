@@ -39,3 +39,40 @@ deepfm:
   batch_size: 4096
   epochs: 15
   patience: 3
+
+# ---- M2 ----
+
+net:                       # 所有 M2 网络共用
+  embedding_dim: 16
+  dropout: 0.3
+  lr: 0.001
+  weight_decay: 0.00001
+  batch_size: 4096
+  epochs: 15
+  patience: 3
+  targets: [is_click, long_view, is_like, is_skip]
+  select_targets: [is_click, long_view, is_skip]    # 验证集点赞太稀疏，不参与早停与选模
+
+# 宽度使每个网络的非嵌入参数对齐：150,145 / 149,476 / 147,234（45 个稠密、12 个稀疏特征）
+single:
+  expert: [384, 128]
+  tower: [64]
+mmoe:
+  n_experts: 4
+  expert: [112, 64]
+  tower: [32]
+ple:
+  n_shared: 1
+  n_specific: 1
+  level1: 88
+  level2: 64
+  tower: [32]
+
+watch:
+  clip_quantile: 0.995     # 播放时长的训练标签按训练期分位数截断
+  n_buckets: 20
+calib:
+  min_count: 200           # 正、负样本都不少于此数的 tab 才单独校准
+  n_bins: 20
+fusion:
+  grid: [0, 0.5, 1, 2]

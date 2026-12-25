@@ -131,3 +131,19 @@ def test_t4_uses_fp16_not_emulated_bf16(monkeypatch):
 def test_scaler_state_from_other_gpu_type():
     """在支持 bf16 的卡上存的检查点没有 scaler 状态，换到 T4 续训不应报错"""
     trainer._restore_scaler(torch.amp.GradScaler("cpu", enabled=True), {})
+
+
+def test_default_loss_and_score_unchanged(cfg, pipe, data, tmp_path):
+    a, b, c = _model(cfg, pipe), _model(cfg, pipe), _cfg(cfg, epochs=2)
+    torch.manual_seed(5)
+    train_model(a, *data, c, tmp_path / "a", seed=1)
+    torch.manual_seed(5)
+    train_model(b, *data, c, tmp_path / "b", seed=1,
+                loss_fn=torch.nn.BCEWithLogitsLoss(), score_fn=trainer._valid_score)
+    assert _same(a.state_dict(), b.state_dict())
+
+
+def test_multi_target_tensors_mark_undefined_as_nan(feats, pipe):
+    df = feats["valid"]
+    t = to_tensors(df, pipe.dense, pipe.sparse, ["is_click", "is_skip"])
+    assert t.y.shape == (df.height, 2) and t.y[:, 1].isnan().sum() == df["is_skip"].null_count() > 0

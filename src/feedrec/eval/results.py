@@ -26,6 +26,9 @@ log = get_logger(__name__)
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
+MTL_MODELS = ("single", "mmoe", "mmoe_tab", "ple")
+WATCH_MODELS = ("wt_log", "wt_wlr", "wt_d2q")
+
 
 def git_sha(repo: Path = REPO_ROOT) -> str:
     def git(*args: str) -> str:
@@ -35,18 +38,31 @@ def git_sha(repo: Path = REPO_ROOT) -> str:
         "-dirty" if git("status", "--porcelain", "--untracked-files=no") else "")
 
 
+def model_params(cfg: DictConfig, model: str) -> object:
+    """影响该模型的超参数。M1 模型的返回值不能变，否则已有运行会全部失效"""
+    if model in WATCH_MODELS:
+        return {"net": cfg.net, "own": cfg.single, "watch": cfg.watch}
+    if model in MTL_MODELS:
+        return {"net": cfg.net, "own": cfg.mmoe if model == "mmoe_tab" else cfg[model]}
+    return cfg.get(model)
+
+
 def run_hash(cfg: DictConfig, model: str) -> str:
     """只包含影响该模型的内容：特征构建与它自己的超参数。调一个模型不会作废其他模型"""
-    return digest({"features": load_manifest(cfg)["build_id"], "params": cfg.get(model)})
+    return digest({"features": load_manifest(cfg)["build_id"], "params": model_params(cfg, model)})
 
 
 def run_dir(cfg: DictConfig, model: str, target: str, seed: int) -> Path:
     return Path(cfg.work_dir) / "runs" / f"{model}-{target}-s{seed}-{run_hash(cfg, model)}"
 
 
+def net_run_dir(cfg: DictConfig, model: str, seed: int) -> Path:
+    """M2 的一次运行 =（模型，种子），所有目标在同一目录"""
+    return run_dir(cfg, model, "watch" if model in WATCH_MODELS else "multi", seed)
+
+
 def save_predictions(path: Path, split: str, pred: pl.DataFrame) -> None:
-    """pred 列：user_id, date, y, score"""
-    write_parquet(pred.select("user_id", "date", "y", "score"), path / f"pred_{split}.parquet")
+    write_parquet(pred, path / f"pred_{split}.parquet")
 
 
 def load_predictions(path: Path, split: str) -> pl.DataFrame:
