@@ -14,3 +14,24 @@ deepfm:
   embedding_dim: 8
   batch_size: 512
   epochs: 2
+net:
+  embedding_dim: 8
+  batch_size: 512
+  epochs: 2
+single:
+  expert: [32, 16]
+  tower: [8]
+mmoe:
+  n_experts: 2
+  expert: [16, 8]
+  tower: [8]
+ple:
+  level1: 16
+  level2: 8
+  tower: [8]
+watch:
+  n_buckets: 5
+calib:
+  min_count: 30
+fusion:
+  grid: [0, 1]
