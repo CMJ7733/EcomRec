@@ -12,7 +12,7 @@
 | 阶段 | 内容 | 状态 |
 |---|---|---|
 | M1 | 可信基线：数据契约、特征、评估、热度 / LightGBM / DeepFM | 已完成 |
-| M2 | 多目标、时长去偏、校准 | 未开始 |
+| M2 | 多目标、时长去偏、校准 | 代码完成，待训练 |
 | M3 | 随机流量纠偏 | 未开始 |
 | M4 | 长序列与全库召回 | 未开始 |
 | M5 | 重排、端到端漏斗、在线服务 | 未开始 |
@@ -68,7 +68,7 @@ make smoke
 make test
 ```
 
-真实数据的完整训练在 Google Colab 上进行，打开 [notebooks/colab_runner.ipynb](notebooks/colab_runner.ipynb) 按顺序执行。
+真实数据的完整训练在 Google Colab 上进行，先打开 [notebooks/colab_runner.ipynb](notebooks/colab_runner.ipynb) 按顺序执行（M1），再运行 [notebooks/colab_m2.ipynb](notebooks/colab_m2.ipynb)（M2）。
 
 ## 目录
 

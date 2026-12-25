@@ -9,22 +9,24 @@
 
 ## 环境
 
-- 本地与云端只跑测试和合成数据冒烟（CPU）；完整训练统一在 Google Colab GPU 上，由用户操作 `notebooks/colab_runner.ipynb`。
+- 本地与云端只跑测试和合成数据冒烟（CPU）；完整训练统一在 Google Colab GPU 上，由用户操作 `notebooks/colab_runner.ipynb`（M1）与 `notebooks/colab_m2.ipynb`（M2）。
 - 安装：`pip install -e ".[dev]"`。
 - LightGBM 与 torch 不得出现在同一进程（macOS 上 OpenMP 冲突）。`feedrec.rank.lgb` 及其依赖不能导入 torch，由 `tests/test_import_isolation.py` 保证。各级 `__init__.py` 保持为空。
 
 ## 命令
 
 ```bash
-make test     # 全部测试，不联网；分两个进程，macOS 上不要直接运行 pytest（会死锁）
+make test     # 全部测试，不联网；分三个进程，macOS 上不要直接运行 pytest（会死锁）。make -j3 test 可并行
 make lint
-make smoke    # 合成数据跑通 01–05 全链路
+make smoke    # 合成数据跑通 01–06 全链路
 ```
 
 单个测试：`pytest -q tests/test_pipeline.py::test_single_row_equals_batch`。
 
 脚本参数是 `key=value`：`profile` 选配置，`model`、`stage` 由脚本使用，其余覆盖配置，例如
-`python scripts/04_train.py profile=pure model=lgb stage=valid lgb.num_leaves=31`。
+`python scripts/04_train.py profile=pure model=lgb stage=valid lgb.num_leaves=31`。M2 网络可一次写多个：`model=single,mmoe`。
+
+加载 torch 的测试文件要列入 `Makefile` 的 `TORCH_TESTS`。
 
 ## 数据流
 
@@ -35,7 +37,10 @@ make smoke    # 合成数据跑通 01–05 全链路
 03_features → features/<配置指纹>/  先过四项数据契约，再写 train / valid / test_biased / test_random，最后写 manifest.json
 04_train    → runs/         stage=valid 训练；stage=test 只预测
 05_report   → reports/      只读测试集结果
+06_report_m2 → reports/     M2 消融：只读预测文件，不加载模型
 ```
+
+M1 的一次运行 =（模型，目标，种子）；M2 的一次运行 =（模型，种子），全部目标写在同一份联合预测文件里，含某目标无定义的行。播放时长不在特征文件中，由 `attach_play_time` 从 `interim/log.parquet` 逐行对齐取得：写进特征会改变指纹，使 M1 结果失效。
 
 产物都在 `cfg.work_dir` 下（Colab 上为 Drive）。所有写入都是原子的，已完成的运行会跳过。
 
@@ -49,9 +54,11 @@ make smoke    # 合成数据跑通 01–05 全链路
 - **GAUC 按（原始 `user_id`，`date`）分组**。跨天比较会让每天变化的用户特征与标签反向相关，严重低估含用户特征的模型（见 `user_day_auc`）。不能用 `user_id_idx`（未知用户都是 0，会并成一个假用户）。
 - **测试集只跑一次**：调参只看 `stage=valid`。报告拒绝验证集和混合提交的结果。
 - **`is_skip` 可为空**：双列未点击和短于 5 秒的视频没有定义，训练和评估前要过滤空值。
+- **时长实验只用单列 `tab`**：双列未点击时播放为 0，反映的是没点开。
+- **校准与融合只在 `valid` 上拟合**，选模也只看 `valid`。
 - **`is_click` 在单列与双列 `tab` 含义不同**，见 `data/labels.py`。
 - **主结果不用用户表**：它没有快照日期，可能含未来信息。`features.use_user_table` 默认 `false`，开启只作对照，报告另存 `reports/with_user_table/`。
-- `reports/**/m1_baselines.*` 由脚本生成，不手改；README 不写未实测的数字。
+- `reports/**/m1_baselines.*` 与 `reports/m2_ablation.*` 由脚本生成，不手改；README 不写未实测的数字。
 
 ## 代码风格
 

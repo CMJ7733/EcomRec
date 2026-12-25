@@ -21,6 +21,8 @@ def test_smoke_end_to_end_and_resumable(tmp_path):
     for text in ("popularity", "lgb", "deepfm", "test_biased", "test_random", "95% CI"):
         assert text in md
     assert (tmp_path / "reports/audit_smoke.md").exists()
+    m2 = (tmp_path / "reports/m2_ablation.md").read_text(encoding="utf-8")
+    assert "融合 - 最佳单路" in m2 and "nan" not in m2 and "None" not in m2
 
     models = list(tmp_path.glob("runs/deepfm-*/deepfm.pt"))
     assert len(models) == 2
@@ -35,9 +37,21 @@ def test_smoke_end_to_end_and_resumable(tmp_path):
     assert r.returncode != 0 and "03_features" in r.stderr + r.stdout
 
 
+def _notebook_code(name):
+    nb = json.loads((ROOT / "notebooks" / name).read_text(encoding="utf-8"))
+    return "\n".join("".join(c["source"]) for c in nb["cells"] if c["cell_type"] == "code")
+
+
+def test_m2_notebook_only_calls_scripts():
+    code = _notebook_code("colab_m2.ipynb")
+    assert "import torch" not in code and "!python" not in code and "CONFIRM_TEST = False" in code
+    assert "scripts/04_train.py" in code and "scripts/06_report_m2.py" in code
+    # 重建特征或重跑 M1 会使已有结果失效
+    assert not any(s in code for s in ("01_prepare", "03_features.py {", "05_report", "deepfm"))
+
+
 def test_notebook_only_calls_scripts():
-    nb = json.loads((ROOT / "notebooks/colab_runner.ipynb").read_text(encoding="utf-8"))
-    code = "\n".join("".join(c["source"]) for c in nb["cells"] if c["cell_type"] == "code")
+    code = _notebook_code("colab_runner.ipynb")
     assert "import torch" not in code and "lightgbm" not in code
     assert "!python" not in code  # 失败必须中断，不能继续显示旧结果
     assert "CONFIRM_TEST = False" in code

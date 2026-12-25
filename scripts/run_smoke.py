@@ -9,6 +9,7 @@ from feedrec.data.synthetic import make_synthetic
 
 SCRIPTS = Path(__file__).resolve().parent
 MODELS = ("popularity", "lgb", "deepfm")
+M2_MODELS = "single,mmoe,mmoe_tab,ple,wt_log,wt_wlr,wt_d2q"
 
 
 def main() -> None:
@@ -20,6 +21,8 @@ def main() -> None:
     steps = [["01_prepare.py"], ["02_audit.py"], ["03_features.py"]]
     steps += [["04_train.py", f"model={m}", f"stage={s}"] for s in ("valid", "test") for m in MODELS]
     steps += [["05_report.py"]]
+    steps += [["04_train.py", f"model={M2_MODELS}", f"stage={s}"] for s in ("valid", "test")]
+    steps += [["06_report_m2.py"]]
     # 每一步独立进程：LightGBM 与 torch 不共存，也与 Colab 上的运行方式一致
     for script, *extra in steps:
         subprocess.run([sys.executable, str(SCRIPTS / script), *common, *extra], check=True)
