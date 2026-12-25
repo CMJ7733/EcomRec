@@ -1,0 +1,46 @@
+"""进程隔离与原子写测试"""
+from __future__ import annotations
+
+import subprocess
+import sys
+
+import polars as pl
+import pytest
+
+from feedrec.utils.io import write_json, write_parquet
+
+
+def _modules_after(stmt: str) -> set[str]:
+    out = subprocess.run(
+        [sys.executable, "-c", f"{stmt}; import sys; print(' '.join(sys.modules))"],
+        capture_output=True, text=True, check=True,
+    ).stdout
+    return set(out.split())
+
+
+def test_lgb_path_does_not_import_torch():
+    mods = _modules_after(
+        "import feedrec.rank.lgb, feedrec.eval.rank_metrics, feedrec.utils.seed, feedrec.utils.io"
+    )
+    assert "torch" not in mods
+
+
+def test_deepfm_path_does_not_import_lightgbm():
+    assert "lightgbm" not in _modules_after("import feedrec.rank.deepfm, feedrec.rank.trainer")
+
+
+def test_write_parquet_is_atomic(tmp_path, monkeypatch):
+    def partial_write(self, path, *a, **k):
+        with open(path, "wb") as f:
+            f.write(b"half")
+        raise OSError("断开")
+
+    monkeypatch.setattr(pl.DataFrame, "write_parquet", partial_write)
+    with pytest.raises(OSError):
+        write_parquet(pl.DataFrame({"a": [1]}), tmp_path / "x.parquet")
+    assert not (tmp_path / "x.parquet").exists()
+
+
+def test_write_json_roundtrip(tmp_path):
+    write_json({"指标": 0.5}, tmp_path / "a" / "b.json")
+    assert "指标" in (tmp_path / "a" / "b.json").read_text(encoding="utf-8")

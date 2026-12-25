@@ -1,0 +1,3 @@
+# KuaiRand-Pure。2026-12-24 审计后锁定，依据见设计文档 4.1 与 4.3，训练开始后不得再改
+split_locked: true
+single_column_tabs: [1, 2, 4, 5, 6]

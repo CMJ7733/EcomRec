@@ -1,0 +1,16 @@
+# 合成数据，CPU 上跑通全链路
+split_locked: true
+single_column_tabs: [1]
+seeds: [42, 2026]
+n_boot: 50
+features:
+  hash_buckets: 16
+lgb:
+  n_estimators: 30
+  num_leaves: 15
+  min_data_in_leaf: 20
+deepfm:
+  hidden: [32, 16]
+  embedding_dim: 8
+  batch_size: 512
+  epochs: 2
