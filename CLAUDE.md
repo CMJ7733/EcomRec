@@ -16,7 +16,7 @@
 ## 命令
 
 ```bash
-make test     # 全部测试，不联网
+make test     # 全部测试，不联网；分两个进程，macOS 上不要直接运行 pytest（会死锁）
 make lint
 make smoke    # 合成数据跑通 01–05 全链路
 ```

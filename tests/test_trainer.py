@@ -11,6 +11,14 @@ from feedrec.rank.deepfm import DeepFM
 from feedrec.rank.trainer import DeepFMRanker, to_tensors, train_model
 
 
+@pytest.fixture(scope="module", autouse=True)
+def _cpu():
+    """本机测试只用 CPU：MPS 上断点续训无法逐位复现"""
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(trainer, "pick_device", lambda: torch.device("cpu"))
+        yield
+
+
 @pytest.fixture(scope="module")
 def data(feats, pipe):
     return [to_tensors(feats[s], pipe.dense, pipe.sparse, "long_view") for s in ("train", "valid")]
