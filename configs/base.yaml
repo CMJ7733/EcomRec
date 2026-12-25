@@ -16,7 +16,7 @@ targets: [is_click, long_view, is_like]
 
 features:
   windows: [1, 3]
-  use_user_table: true     # 用户表没有快照日期，关闭它做泄露风险消融
+  use_user_table: false    # 用户表没有快照日期，可能含未来信息；仅对照实验开启
   min_freq: 5
   hash_buckets: 1024
 

@@ -106,8 +106,8 @@ def test_save_load_roundtrip(pipe, test_rows, tmp_path):
     assert_frame_equal(loaded.transform(test_rows), pipe.transform(test_rows))
 
 
-def test_user_table_switch(tables):
-    p = build_pipeline(load_config("smoke", ["features.use_user_table=false"]), *tables)
+def test_user_table_off_by_default(tables):
+    p = build_pipeline(load_config("smoke"), *tables)
     names = p.dense + p.sparse
     assert "log_register_days" not in names and not any(n.startswith("onehot_feat") for n in names)
     assert "user_long_view_3d" in names

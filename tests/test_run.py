@@ -45,7 +45,7 @@ def test_null_labels_are_dropped(run_cfg, pipe, splits):
 
 
 @pytest.mark.parametrize("override", [
-    "features.use_user_table=false", "split.train=[2022-04-12,2022-04-24]", "single_column_tabs=[1,2]"])
+    "features.use_user_table=true", "split.train=[2022-04-12,2022-04-24]", "single_column_tabs=[1,2]"])
 def test_feature_config_change_needs_new_features(run_cfg, override):
     """消融实验不得静默复用主实验的特征"""
     other = load_config("smoke", [f"work_dir={run_cfg.work_dir}", override])

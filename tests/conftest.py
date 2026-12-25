@@ -13,7 +13,8 @@ from feedrec.features.pipeline import build_pipeline
 
 @pytest.fixture(scope="session")
 def cfg():
-    return load_config("smoke")
+    """开启用户表，让管线测试覆盖全部特征；默认关闭由 test_user_table_off_by_default 检查"""
+    return load_config("smoke", ["features.use_user_table=true"])
 
 
 @pytest.fixture(scope="session")

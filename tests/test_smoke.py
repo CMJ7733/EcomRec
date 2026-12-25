@@ -31,7 +31,7 @@ def test_smoke_end_to_end_and_resumable(tmp_path):
     # 不重建特征就跑消融，必须报错而不是复用旧特征
     r = subprocess.run(
         [sys.executable, "scripts/04_train.py", "profile=smoke", f"work_dir={tmp_path}", "model=lgb",
-         "stage=valid", "features.use_user_table=false"], cwd=ROOT, capture_output=True, text=True)
+         "stage=valid", "features.use_user_table=true"], cwd=ROOT, capture_output=True, text=True)
     assert r.returncode != 0 and "03_features" in r.stderr + r.stdout
 
 

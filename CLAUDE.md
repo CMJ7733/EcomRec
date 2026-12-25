@@ -50,7 +50,8 @@ make smoke    # 合成数据跑通 01–05 全链路
 - **测试集只跑一次**：调参只看 `stage=valid`。报告拒绝验证集和混合提交的结果。
 - **`is_skip` 可为空**：双列未点击和短于 5 秒的视频没有定义，训练和评估前要过滤空值。
 - **`is_click` 在单列与双列 `tab` 含义不同**，见 `data/labels.py`。
-- `reports/m1_baselines.*` 由脚本生成，不手改；README 不写未实测的数字。
+- **主结果不用用户表**：它没有快照日期，可能含未来信息。`features.use_user_table` 默认 `false`，开启只作对照，报告另存 `reports/with_user_table/`。
+- `reports/**/m1_baselines.*` 由脚本生成，不手改；README 不写未实测的数字。
 
 ## 代码风格
 
