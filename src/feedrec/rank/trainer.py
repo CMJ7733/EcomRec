@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import copy
 import math
+from collections.abc import Callable
 from pathlib import Path
 from typing import NamedTuple
 
@@ -31,13 +32,14 @@ class TensorData(NamedTuple):
     date: np.ndarray
 
 
-def to_tensors(df: pl.DataFrame, dense: list[str], sparse: list[str], target: str) -> TensorData:
-    """数据整体放到设备上，训练时按索引取批"""
+def to_tensors(df: pl.DataFrame, dense: list[str], sparse: list[str], target: str | list[str]) -> TensorData:
+    """数据整体放到设备上，训练时按索引取批。target 为列表时 y 是二维，空值为 nan"""
     device = pick_device()
+    y = df[target] if isinstance(target, str) else df.select(pl.col(target).cast(pl.Float32))
     return TensorData(
         torch.tensor(df.select(dense).to_numpy(), dtype=torch.float32, device=device),
         torch.tensor(df.select(sparse).to_numpy(), dtype=torch.long, device=device),
-        torch.tensor(df[target].to_numpy(), dtype=torch.float32, device=device),
+        torch.tensor(y.to_numpy(), dtype=torch.float32, device=device),
         df["user_id"].to_numpy(),
         df["date"].to_numpy(),
     )
@@ -56,10 +58,13 @@ def _restore_scaler(scaler: torch.amp.GradScaler, state: dict) -> None:
         scaler.load_state_dict(state)
 
 
-def predict(model: nn.Module, data: TensorData, batch_size: int) -> np.ndarray:
+def predict(
+    model: nn.Module, data: TensorData, batch_size: int,
+    activation: Callable[[torch.Tensor], torch.Tensor] = torch.sigmoid,
+) -> np.ndarray:
     model.eval()
     with torch.no_grad():
-        out = [torch.sigmoid(model(d, s)) for d, s in
+        out = [activation(model(d, s)) for d, s in
                zip(data.dense.split(batch_size), data.sparse.split(batch_size))]
     return torch.cat(out).cpu().numpy().astype(np.float64)
 
@@ -85,14 +90,19 @@ def _load_checkpoint(path: Path, device: torch.device) -> dict | None:
 
 def train_model(
     model: nn.Module, train: TensorData, valid: TensorData, cfg: DictConfig, ckpt_dir: Path, seed: int,
+    loss_fn: Callable[[torch.Tensor, torch.Tensor], torch.Tensor] | None = None,
+    score_fn: Callable[[nn.Module, TensorData, int], float] | None = None,
 ) -> dict[str, list[float]]:
-    """训练并恢复验证集最优权重。ckpt_dir/last.pt 存在时自动续训。cfg 为 cfg.deepfm"""
+    """训练并恢复验证集最优权重。ckpt_dir/last.pt 存在时自动续训。
+
+    cfg 为 cfg.deepfm 或 cfg.net；loss_fn 与 score_fn 默认为二分类交叉熵和单目标 GAUC。
+    """
     device = train.dense.device
     model.to(device)
     opt = torch.optim.AdamW(model.parameters(), lr=cfg.lr, weight_decay=cfg.weight_decay)
     amp = _amp_dtype(device)
     scaler = torch.amp.GradScaler("cuda", enabled=amp == torch.float16)
-    loss_fn = nn.BCEWithLogitsLoss()
+    loss_fn, score_fn = loss_fn or nn.BCEWithLogitsLoss(), score_fn or _valid_score
     history: dict[str, list[float]] = {"train_loss": [], "valid_score": []}
     best_state, best, bad, start = None, -math.inf, 0, 0
 
@@ -126,7 +136,7 @@ def train_model(
             scaler.update()
             total += loss.detach() * idx.numel()
 
-        score = _valid_score(model, valid, cfg.batch_size * 4)
+        score = score_fn(model, valid, cfg.batch_size * 4)
         history["train_loss"].append(total.item() / train.y.shape[0])
         history["valid_score"].append(score)
         log.info(f"第 {epoch + 1}/{cfg.epochs} 轮 loss={history['train_loss'][-1]:.4f} 验证={score:.4f}")
