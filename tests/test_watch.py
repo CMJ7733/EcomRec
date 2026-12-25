@@ -103,3 +103,15 @@ def test_attach_play_time_rejects_misaligned_log(work, log, change):
     (log.reverse() if change == "reorder" else log.filter(pl.col("video_id") != df["video_id"][0])).write_parquet(path)
     with pytest.raises(DataContractViolation, match="valid"):
         attach_play_time(cfg, "valid", df.drop("play_time_ms"))
+
+
+def test_attach_play_time_detects_swapped_ties(work, log):
+    """真实日志中有用户、视频、时间都相同的行；它们的顺序变了，也不能把播放时长配错"""
+    cfg, path, df = work
+    twin = log.filter((pl.col("time_ms") == df["time_ms"][0]) & (pl.col("user_id") == df["user_id"][0])).head(1)
+    other = twin.with_columns(long_view=1 - pl.col("long_view"), play_time_ms=pl.col("play_time_ms") + 5000)
+    rest = df.slice(1).select(twin.columns)
+    pl.concat([other, twin, rest]).write_parquet(path)
+    features = pl.concat([twin, other, rest]).drop("play_time_ms")
+    with pytest.raises(DataContractViolation, match="valid"):
+        attach_play_time(cfg, "valid", features)

@@ -50,11 +50,13 @@ def attach_play_time(cfg: DictConfig, split: str, df: pl.DataFrame) -> pl.DataFr
 
     不写进特征文件：那会改变特征指纹，使 M1 的全部运行失效。
     """
-    keys = ["user_id", "video_id", "time_ms"]
+    # 真实日志中有前三列都相同的行，加上其余共有列才能发现它们的顺序变化
+    keys = ["user_id", "video_id", "time_ms", "tab", "duration_ms", "is_click", "long_view", "is_like"]
     name, rand = SPLIT_FILTERS[split]
     log = pl.read_parquet(Path(cfg.work_dir) / "interim" / "log.parquet",
                           columns=[*keys, "date", "is_rand", "play_time_ms"])
     rows = assign_split(log, cfg).filter((pl.col("split") == name) & (pl.col("is_rand") == rand))
     if not rows.select(keys).equals(df.select(keys)):
-        raise DataContractViolation(f"{split} 的特征与 interim/log.parquet 行序不一致：请重新运行 03_features.py")
+        raise DataContractViolation(f"{split} 的特征与 interim/log.parquet 行序不一致，说明生成特征后又重跑过 01_prepare.py："
+            "需重新运行 03_features.py。若特征指纹因此改变，已有运行会全部重训")
     return df.with_columns(rows["play_time_ms"])

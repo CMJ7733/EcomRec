@@ -183,6 +183,8 @@ def select_model(cfg: DictConfig) -> tuple[str, dict[str, float]]:
     """验证集 select 指标种子平均最高的多目标模型，以及各模型的分数"""
     c = _Collector(cfg)
     scores = {m: mean_metric(c.results(m), "valid", "select") for m in MTL_MODELS}
+    if undefined := [m for m, s in scores.items() if np.isnan(s)]:
+        raise ValueError(f"这些模型没有验证集选模指标：{undefined}")
     return max(scores, key=scores.get), scores
 
 

@@ -201,3 +201,10 @@ def test_models_may_be_trained_on_different_commits(m2, monkeypatch):
     monkeypatch.setattr(results, "git_sha", lambda: "old0000")
     m2.rewrite(["ple"], ["valid"], lambda p: p)
     assert collect_m2(m2.cfg)["meta"]["runs"]["ple"]["train_sha"] == "old0000"
+
+
+def test_undefined_selection_score_is_rejected(m2):
+    """没有选模指标的模型不能参与比较：max 遇到 nan 时结果取决于顺序"""
+    m2.rewrite(["single"], ["valid"], lambda p: p.with_columns(is_click=0))
+    with pytest.raises(ValueError, match="single"):
+        collect_m2(m2.cfg)
