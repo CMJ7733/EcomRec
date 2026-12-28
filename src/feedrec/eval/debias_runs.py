@@ -47,6 +47,11 @@ def debias_run_dir(cfg: DictConfig, variant: Variant, seed: int) -> Path:
     return Path(cfg.work_dir) / "runs" / f"debias_{variant.group}-{variant.param}-s{seed}-{key}"
 
 
+def replay_file(cfg: DictConfig, run: Path) -> Path:
+    """文件名含小时：改了回放设置不会误用旧名次"""
+    return run / f"replay_h{cfg.debias.replay.hour}.parquet"
+
+
 def valid_score(cfg: DictConfig, variant: Variant) -> float:
     """随机验证段的长播 GAUC，按种子平均"""
     dirs = [debias_run_dir(cfg, variant, s) for s in cfg.debias.seeds]

@@ -101,3 +101,51 @@ def bootstrap_composite_diff(
         stats.append(((w @ num.T)[ok] / d[ok]).mean(1))
     lo, hi = np.percentile(np.concatenate(stats), [2.5, 97.5])
     return CI(float((num.sum(1) / den.sum(1)).mean()), float(lo), float(hi))
+
+
+# ---- Top-K 回放：长播数 / 命中数 ----
+
+
+def _hits(tables: list[pl.DataFrame], k: int) -> tuple[np.ndarray, np.ndarray]:
+    """每个种子、每个用户的（长播数，命中数），形状均为（种子，用户）"""
+    keys = ["user_id", "video_id", "date", "long_view"]
+    first = tables[0].select(keys).sort(keys)
+    if any(not t.select(keys).sort(keys).equals(first) for t in tables[1:]):
+        raise ValueError("各表的曝光不一致，无法配对比较")
+    hit = pl.col("rank") <= k
+    per_seed = [t.group_by("user_id").agg(num=(hit * pl.col("long_view")).sum(), den=hit.sum()).sort("user_id")
+                for t in tables]
+    return tuple(np.stack([t[c].to_numpy().astype(np.float64) for t in per_seed]) for c in ("num", "den"))
+
+
+def topk_seed_rates(tables: list[pl.DataFrame], k: int) -> list[float]:
+    """每个种子在随机曝光中名次不超过 k 的样本的长播率；没有命中时为 nan"""
+    num, den = (x.sum(1) for x in _hits(tables, k))
+    return [n / d if d else float("nan") for n, d in zip(num.tolist(), den.tolist())]
+
+
+def _bootstrap_ratio(num: np.ndarray, den: np.ndarray, sign: np.ndarray, n_boot: int, seed: int) -> CI:
+    """先算每行（一个种子）的比率，再按 sign 加权求和。各行命中数不同，不能合并后再算比率"""
+    if (den.sum(1) == 0).any():
+        return CI(float("nan"), float("nan"), float("nan"))
+    rng = np.random.default_rng(seed)
+    m, stats = den.shape[1], []
+    for start in range(0, n_boot, _CHUNK):
+        w = rng.multinomial(m, np.full(m, 1 / m), size=min(_CHUNK, n_boot - start))
+        d = w @ den.T
+        ok = (d > 0).all(1)  # 某个种子一次命中都没抽到时，该次重采样无定义
+        stats.append((w @ num.T)[ok] / d[ok] @ sign)
+    lo, hi = np.percentile(np.concatenate(stats), [2.5, 97.5])
+    return CI(float(num.sum(1) / den.sum(1) @ sign), float(lo), float(hi))
+
+
+def topk_rate(tables: list[pl.DataFrame], k: int, n_boot: int, seed: int = 42) -> CI:
+    """tables 为每个种子一张名次表（user_id, video_id, date, long_view, rank）"""
+    num, den = _hits(tables, k)
+    return _bootstrap_ratio(num, den, np.full(len(tables), 1 / len(tables)), n_boot, seed)
+
+
+def bootstrap_ratio_diff(a: list[pl.DataFrame], b: list[pl.DataFrame], k: int, n_boot: int, seed: int = 42) -> CI:
+    """Top-K 长播率的配对差值 a - b，两组使用同一组重采样用户"""
+    num, den = _hits([*a, *b], k)
+    return _bootstrap_ratio(num, den, np.repeat([1 / len(a), -1 / len(b)], [len(a), len(b)]), n_boot, seed)

@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 import polars as pl
 import torch
+import torch.nn as nn
 from omegaconf import DictConfig, OmegaConf
 
 from feedrec.eval.debias_runs import (
@@ -77,6 +78,9 @@ class DebiasRunner(MultiTaskRunner):
     def __init__(self, cfg: DictConfig, pipe: FeaturePipeline) -> None:
         super().__init__(OmegaConf.merge(cfg, {"net": {"targets": cfg.debias.targets}}), pipe, "single")
 
+    def net(self, target: str) -> nn.Module:
+        return self._nets[target]
+
     def fit_variant(
         self, variant: Variant, data: DebiasData, path: Path, seed: int, base: DebiasRunner | None,
     ) -> dict[str, dict[str, list[float]]]:
@@ -97,7 +101,7 @@ class DebiasRunner(MultiTaskRunner):
             set_seed(seed)
             net = self._build(t)
             if base is not None:
-                net.load_state_dict(base._nets[t].state_dict())
+                net.load_state_dict(base.net(t).state_dict())
             y = train.y[:, [i]]
             history[t] = train_model(
                 net, train._replace(y=y if extra is None else torch.cat([y, extra], 1)),
