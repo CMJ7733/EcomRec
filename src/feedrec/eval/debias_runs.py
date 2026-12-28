@@ -63,6 +63,17 @@ def valid_score(cfg: DictConfig, variant: Variant) -> float:
     return float(np.mean(scores))
 
 
+def training_commits(cfg: DictConfig, selected: dict[str, Variant]) -> dict[str, str]:
+    """选中各组与微调底座的训练提交；同组各种子不一致时报错"""
+    commits = {}
+    for v in (PRE, *selected.values()):
+        shas = {load_result(debias_run_dir(cfg, v, s))["metrics"][VALID_SPLIT]["git_sha"] for s in cfg.debias.seeds}
+        if len(shas) > 1:
+            raise ValueError(f"{v.group} 各种子的训练来自不同提交：{sorted(shas)}，请删除旧运行后重训；重训 pre 时须一并删除 ft_rand 与 ft_std")
+        commits[v.group] = shas.pop()
+    return commits
+
+
 def select_variants(cfg: DictConfig) -> dict[str, Variant]:
     """每组取长播验证分最高的参数。三个目标是独立的网络，按三项平均选会让次要目标左右主指标"""
     scores = {v: valid_score(cfg, v) for v in variants(cfg) if v.group in TESTED_GROUPS}

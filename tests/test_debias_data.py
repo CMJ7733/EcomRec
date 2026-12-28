@@ -139,3 +139,40 @@ def test_weights_are_reused_until_inputs_change(built, pipe):
         load_weights(built)
     build_weights(built, pipe)
     assert f.stat().st_mtime_ns != before
+
+
+def test_unchanged_features_are_not_rewritten(built):
+    """parquet 的字节随 polars 版本变化，内容相同就不重写，否则重跑 07 会使全部运行失效"""
+    build_debias_features(built)
+    f = debias_dir(built) / "train_random.parquet"
+    pl.read_parquet(f).write_parquet(f, compression="snappy")
+    before = f.read_bytes()
+    build_debias_features(built)
+    assert f.read_bytes() == before
+
+
+def test_lost_weights_are_rebuilt(built, pipe):
+    """Drive 未同步完就断开时，可能只剩 density.json"""
+    before = _shifted_weights(built, pipe)
+    (debias_dir(built) / "weights.parquet").unlink()
+    with pytest.raises(DataContractViolation, match="07_debias_data"):
+        load_weights(built)
+    build_weights(built, pipe)
+    assert load_weights(built).equals(before)
+
+
+def test_reordered_train_rows_need_new_weights(built, pipe):
+    """权重按 train.parquet 的行序存放。普通样本换了顺序而随机样本不变时，也必须重算"""
+    _shifted_weights(built, pipe)
+    log = pl.read_parquet(f"{built.work_dir}/interim/log.parquet")
+    pl.concat([log.filter(pl.col("is_rand") == 1), log.filter(pl.col("is_rand") == 0).reverse()]).write_parquet(
+        f"{built.work_dir}/interim/log.parquet")
+    f = feature_dir(built) / "train.parquet"
+    pl.read_parquet(f).reverse().write_parquet(f)
+    write_manifest(built, fingerprint(feature_dir(built)))
+    build_debias_features(built)
+    with pytest.raises(DataContractViolation, match="07_debias_data"):
+        load_weights(built)
+    build_weights(built, pipe)
+    tab = pl.read_parquet(f, columns=["tab"])["tab"]
+    assert (load_weights(built).is_null() == (tab != built.debias.tab)).all()

@@ -17,6 +17,7 @@ from feedrec.eval.debias_runs import (
     Variant,
     debias_run_dir,
     select_variants,
+    training_commits,
     variants,
 )
 from feedrec.eval.results import save_predictions, save_run
@@ -76,7 +77,7 @@ class DebiasRunner(MultiTaskRunner):
     """与 M2 单塔相同的网络，每个目标一个"""
 
     def __init__(self, cfg: DictConfig, pipe: FeaturePipeline) -> None:
-        super().__init__(OmegaConf.merge(cfg, {"net": {"targets": cfg.debias.targets}}), pipe, "single")
+        super().__init__(OmegaConf.merge(cfg, {"net": {"targets": cfg.debias.targets, "select_targets": cfg.debias.targets}}), pipe, "single")
 
     def net(self, target: str) -> nn.Module:
         return self._nets[target]
@@ -146,6 +147,7 @@ def test_debias(cfg: DictConfig, pipe: FeaturePipeline) -> None:
     """只对每组选中的参数预测两个测试切分"""
     load = feature_loader(cfg)
     selected = select_variants(cfg)
+    training_commits(cfg, selected)  # 测试集只跑一次，报告会拒绝的运行要在预测之前拦下
     log.info("选中：" + "，".join(f"{g} {v.param}" for g, v in selected.items()))
     for variant in selected.values():
         for seed in cfg.debias.seeds:

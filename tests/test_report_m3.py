@@ -244,6 +244,14 @@ def test_split_commits_must_agree(m3):
         collect_m3(cfg)
 
 
+def test_base_commits_are_checked_and_shown(m3):
+    """微调从 pre 的权重开始，底座混用提交时主结论不可信"""
+    assert "pre `abc1234`" in render_m3(collect_m3(m3.cfg))
+    _edit(debias_run_dir(m3.cfg, PRE, 42) / "result.json", lambda r: r["metrics"]["valid_random"].update(git_sha="other00"))
+    with pytest.raises(ValueError, match="pre.*提交"):
+        collect_m3(m3.cfg)
+
+
 def test_missing_runs_are_listed(m3):
     cfg = m3.cfg
     d = debias_run_dir(cfg, select_variants(cfg)["ft_std"], 2026)

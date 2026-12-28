@@ -29,6 +29,7 @@ from feedrec.eval.debias_runs import (
     debias_run_dir,
     replay_file,
     select_variants,
+    training_commits,
     valid_score,
     variants,
 )
@@ -233,7 +234,7 @@ def collect_m3(cfg: DictConfig) -> dict:
                                 for cap in cfg.debias.weight_caps},
             "seeds": c.seeds, "base_seeds": list(cfg.seeds), "reference_seeds": c.common_seeds(), "n_boot": cfg.n_boot,
             "features": load_manifest(cfg)["build_id"], "debias": debias_build_id(cfg),
-            "test_sha": {k: sha for k, (sha, _) in milestones.items()}, "train_sha": milestones["M3"][1],
+            "test_sha": {k: sha for k, (sha, _) in milestones.items()}, "train_sha": training_commits(cfg, c.selected),
         },
     }
 
@@ -335,7 +336,7 @@ def render_m3(report: dict) -> str:
             [r["group"], fmt_num(r["logloss"]), fmt_num(r["pcoc"])] for r in rows))]
     lines += _render_replay(report) + _render_training(meta)
     shas = "；".join(f"{m} `{s}`" for m, s in meta["test_sha"].items())
-    train = "；".join(f"{_name(g, meta['selected'][g])} `{s}`" for g, s in meta["train_sha"].items())
+    train = "；".join(f"{_name(g, meta['selected'].get(g, '-'))} `{s}`" for g, s in meta["train_sha"].items())
     return "\n".join(lines + [
         "## 说明", "",
         "- 只有区间不含 0 且全部种子严格同向，才写「有效」或「更差」。先判 `ft_rand - none`，胜过之后才用 `ft_rand - ft_std` 检验收益是否只来自再训练。",

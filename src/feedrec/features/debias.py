@@ -67,7 +67,10 @@ def build_debias_features(cfg: DictConfig) -> None:
         if split == "train":
             rows = rows.filter(pl.col("date").is_between(*finetune_days(cfg)))
         path = out / f"{name}.parquet"
-        write_parquet(pipe.transform(rows.select(*INPUT_COLUMNS, "time_ms", *TARGETS)), path)
+        feats = pipe.transform(rows.select(*INPUT_COLUMNS, "time_ms", *TARGETS))
+        # 指纹取自文件字节，而字节随 polars 版本变化：内容相同就不重写，避免无谓的全部重训
+        if not (path.exists() and read_parquet(path).equals(feats)):
+            write_parquet(feats, path)
         md5.update(path.read_bytes())
         log.info(f"{name}：{rows.height:,} 条")
     write_json({"main": main, "days": list(cfg.debias.days), "build_id": md5.hexdigest()[:12]}, out / "manifest.json")
@@ -90,8 +93,8 @@ def load_debias(cfg: DictConfig, split: str) -> pl.DataFrame:
 
 
 def density_key(cfg: DictConfig) -> str:
-    """决定权重取值的全部输入；截断阈值在训练时才用到，不在其中"""
-    return digest({"debias": debias_build_id(cfg), "lgb": cfg.lgb, "tab": cfg.debias.tab, "n_folds": cfg.debias.n_folds})
+    """决定权重取值与行序的全部输入；截断阈值在训练时才用到，不在其中"""
+    return digest({"main": load_manifest(cfg)["build_id"], "debias": debias_build_id(cfg), "lgb": cfg.lgb, "tab": cfg.debias.tab, "n_folds": cfg.debias.n_folds})
 
 
 def density_info(cfg: DictConfig) -> dict:
@@ -100,7 +103,7 @@ def density_info(cfg: DictConfig) -> dict:
 
 
 def weights_ready(cfg: DictConfig) -> bool:
-    return density_info(cfg).get("key") == density_key(cfg)
+    return (debias_dir(cfg) / "weights.parquet").exists() and density_info(cfg).get("key") == density_key(cfg)
 
 
 def _weights_path(cfg: DictConfig) -> Path:

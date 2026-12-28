@@ -328,3 +328,22 @@ def test_mixed_training_commits_are_rejected(trained, pipe):
     write_json(r, f)
     with pytest.raises(ValueError, match="none.*训练"):
         check_runs(runs, "test_random", "valid_random")
+
+
+@pytest.mark.parametrize("group", ["none", "pre"])
+def test_mixed_training_commits_stop_before_testing(trained, pipe, monkeypatch, group):
+    """测试集只跑一次：训练提交不一致要在预测之前发现。微调从 pre 开始，pre 也要检查"""
+    _set_metric(trained, Variant(group, "-"), "valid_random", git_sha="old0000")
+    f = debias_run_dir(trained, Variant(group, "-"), 42) / "result.json"
+    r = json.loads(f.read_text(encoding="utf-8"))
+    r["metrics"]["valid_random"]["git_sha"] = "new0000"
+    write_json(r, f)
+    monkeypatch.setattr(debias, "predict_split", lambda *a: pytest.fail("不应开始预测"))
+    with pytest.raises(ValueError, match=f"{group}.*提交"):
+        test_debias(trained, pipe)
+
+
+def test_targets_can_be_reduced(dcfg, pipe, spy):
+    dcfg.debias.targets = ["long_view"]
+    train_debias(dcfg, pipe)
+    assert {c["net"] for c in spy} == {"ckpt_long_view"}
