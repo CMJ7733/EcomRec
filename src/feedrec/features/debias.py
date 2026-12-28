@@ -14,6 +14,7 @@ import numpy as np
 import polars as pl
 from omegaconf import DictConfig
 
+from feedrec.config import digest
 from feedrec.data.labels import add_labels
 from feedrec.data.schema import TARGETS
 from feedrec.data.split import assign_split
@@ -60,16 +61,16 @@ def build_debias_features(cfg: DictConfig) -> None:
     (out / "manifest.json").unlink(missing_ok=True)  # 重建期间视为不完整
     df = assign_split(read_parquet(Path(cfg.work_dir) / "interim" / "log.parquet"), cfg)
     df = add_labels(df.filter(pl.col("is_rand") == 1), list(cfg.single_column_tabs))
-    digest = hashlib.md5()
+    md5 = hashlib.md5()
     for name, (split, _) in DEBIAS_SPLITS.items():
         rows = df.filter(pl.col("split") == split)
         if split == "train":
             rows = rows.filter(pl.col("date").is_between(*finetune_days(cfg)))
         path = out / f"{name}.parquet"
         write_parquet(pipe.transform(rows.select(*INPUT_COLUMNS, "time_ms", *TARGETS)), path)
-        digest.update(path.read_bytes())
+        md5.update(path.read_bytes())
         log.info(f"{name}：{rows.height:,} 条")
-    write_json({"main": main, "days": list(cfg.debias.days), "build_id": digest.hexdigest()[:12]}, out / "manifest.json")
+    write_json({"main": main, "days": list(cfg.debias.days), "build_id": md5.hexdigest()[:12]}, out / "manifest.json")
 
 
 def debias_build_id(cfg: DictConfig) -> str:
@@ -83,3 +84,54 @@ def debias_build_id(cfg: DictConfig) -> str:
 def load_debias(cfg: DictConfig, split: str) -> pl.DataFrame:
     debias_build_id(cfg)
     return read_parquet(debias_dir(cfg) / f"{split}.parquet")
+
+
+# ---- 密度比权重 ----
+
+
+def density_key(cfg: DictConfig) -> str:
+    """决定权重取值的全部输入；截断阈值在训练时才用到，不在其中"""
+    return digest({"debias": debias_build_id(cfg), "lgb": cfg.lgb, "tab": cfg.debias.tab, "n_folds": cfg.debias.n_folds})
+
+
+def density_info(cfg: DictConfig) -> dict:
+    f = debias_dir(cfg) / "density.json"
+    return json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
+
+
+def weights_ready(cfg: DictConfig) -> bool:
+    return density_info(cfg).get("key") == density_key(cfg)
+
+
+def _weights_path(cfg: DictConfig) -> Path:
+    if not weights_ready(cfg):
+        raise DataContractViolation("没有与当前配置对应的密度比权重：请先运行 07_debias_data.py")
+    return debias_dir(cfg) / "weights.parquet"
+
+
+def load_weights(cfg: DictConfig) -> pl.Series:
+    """与 train.parquet 逐行对应、未截断的权重；debias.tab 以外为空"""
+    return read_parquet(_weights_path(cfg))["weight"]
+
+
+def weights_id(cfg: DictConfig) -> str:
+    return hashlib.md5(_weights_path(cfg).read_bytes()).hexdigest()[:12]
+
+
+def clip_weights(w: np.ndarray, cap: float | None) -> np.ndarray:
+    """先截断再归一，均值为 1"""
+    w = w if cap is None else np.minimum(w, cap)
+    return w / w.mean()
+
+
+def training_weights(raw: pl.Series, cap: float | None) -> np.ndarray:
+    """空值（其他 tab）的权重为 1。归一只在有权重的样本内做，否则截断会改变两类样本的相对权重"""
+    out = np.ones(raw.len())
+    has = raw.is_not_null().to_numpy()
+    out[has] = clip_weights(raw.drop_nulls().to_numpy(), cap)
+    return out
+
+
+def effective_ratio(w: np.ndarray) -> float:
+    """有效样本量占样本数的比例，权重全相等时为 1"""
+    return float(w.sum() ** 2 / (w.size * (w**2).sum()))

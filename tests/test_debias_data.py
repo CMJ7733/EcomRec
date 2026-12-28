@@ -9,10 +9,19 @@ import pytest
 
 from feedrec.config import load_config
 from feedrec.data.schema import TARGETS
-from feedrec.features.debias import build_debias_features, debias_build_id, load_debias
+from feedrec.features.debias import (
+    build_debias_features,
+    debias_build_id,
+    debias_dir,
+    density_info,
+    load_debias,
+    load_weights,
+    weights_id,
+)
 from feedrec.features.pipeline import INPUT_COLUMNS
 from feedrec.features.store import SPLIT_FILTERS, feature_dir, fingerprint, write_manifest
 from feedrec.quality.contracts import DataContractViolation
+from feedrec.rank.density import build_weights
 
 
 @pytest.fixture(scope="module")
@@ -129,3 +138,32 @@ def test_changed_days_need_a_rebuild(built):
     built.debias.days = ["2022-04-23", "2022-04-24"]
     with pytest.raises(DataContractViolation, match="07_debias_data"):
         load_debias(built, "train_random")
+
+
+def _shifted_weights(built, pipe):
+    build_debias_features(built)
+    build_weights(built, pipe)
+    return load_weights(built)
+
+
+def test_weights_align_with_train_rows(built, pipe):
+    w = _shifted_weights(built, pipe)
+    tab = pl.read_parquet(feature_dir(built) / "train.parquet", columns=["tab"])["tab"]
+    assert w.len() == tab.len() and (w.is_null() == (tab != built.debias.tab)).all()
+    assert w.drop_nulls().is_finite().all()
+    assert density_info(built)["auc"] > 0
+
+
+def test_weights_are_reused_until_inputs_change(built, pipe):
+    _shifted_weights(built, pipe)
+    f = debias_dir(built) / "weights.parquet"
+    before, key = f.stat().st_mtime_ns, weights_id(built)
+    build_weights(built, pipe)
+    assert f.stat().st_mtime_ns == before
+    built.debias.weight_caps = [7]  # 截断在训练时才做，不影响权重文件
+    assert weights_id(built) == key
+    built.debias.n_folds = 3
+    with pytest.raises(DataContractViolation, match="07_debias_data"):
+        load_weights(built)
+    build_weights(built, pipe)
+    assert f.stat().st_mtime_ns != before
