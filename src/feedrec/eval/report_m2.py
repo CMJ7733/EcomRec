@@ -53,11 +53,11 @@ _FUSION_LABELS = {"is_click": "点击", "long_view": "长播", "is_like": "点�
 SeedTables = list[pl.DataFrame]  # 每个种子一张 user_day_auc 表
 
 
-def _auc_table(df: pl.DataFrame, y: str, score: str) -> pl.DataFrame:
+def auc_table(df: pl.DataFrame, y: str, score: str) -> pl.DataFrame:
     return user_day_auc(*(df[c].to_numpy() for c in (y, score, "user_id", "date")))
 
 
-def _compare(tables: dict[str, SeedTables], baseline: str, n_boot: int) -> dict[str, dict]:
+def compare(tables: dict[str, SeedTables], baseline: str, n_boot: int) -> dict[str, dict]:
     """每个模型的 GAUC 与相对基线的配对差值"""
     return {m: {"gauc": bootstrap_gauc(t, n_boot),
                 "diff": None if m == baseline else bootstrap_diff(t, tables[baseline], n_boot),
@@ -84,18 +84,18 @@ class _Collector:
         for m in MTL_MODELS:
             for pred in self.preds(m, split):
                 for t in targets:
-                    tables[t][m].append(_auc_table(pred.filter(pl.col(t).is_not_null()), t, f"p_{t}"))
+                    tables[t][m].append(auc_table(pred.filter(pl.col(t).is_not_null()), t, f"p_{t}"))
 
         def rows(t: str, models: tuple[str, ...]) -> list[dict]:
-            compared = _compare({m: tables[t][m] for m in models}, models[0], self.n_boot)
+            compared = compare({m: tables[t][m] for m in models}, models[0], self.n_boot)
             return [{"model": m, **c, **{k: mean_metric(self.results(m), split, f"{t}/{k}")
                                          for k in ("gauc_group", "auc", "logloss", "valid_user_ratio")}}
                     for m, c in compared.items()]
 
         vs_m1 = {}
         for t in self.cfg.targets:
-            m1 = [_auc_table(load_predictions(run_dir(self.cfg, "deepfm", t, s), split), "y", "score") for s in self.seeds]
-            compared = _compare({"deepfm": m1, **tables[t]}, "deepfm", self.n_boot)
+            m1 = [auc_table(load_predictions(run_dir(self.cfg, "deepfm", t, s), split), "y", "score") for s in self.seeds]
+            compared = compare({"deepfm": m1, **tables[t]}, "deepfm", self.n_boot)
             vs_m1[t] = [{"model": m, **c} for m, c in compared.items()]
         return ({t: rows(t, ("single", "mmoe", "ple")) for t in targets},
                 {t: rows(t, ("mmoe", "mmoe_tab")) for t in targets}, vs_m1)
@@ -118,12 +118,12 @@ class _Collector:
             for pred in self.preds(model, split):
                 u, d, dur, s = (pred[c].to_numpy() for c in ("user_id", "date", "duration_ms", col))
                 xauc[name].append(user_day_xauc(pred["play_ms"].to_numpy(), s, u, d))
-                lv[name].append(_auc_table(pred, "long_view", col))
+                lv[name].append(auc_table(pred, "long_view", col))
                 t, avg = top1_duration(s, dur, u, d)  # 组内平均时长与模型无关
                 tops.append(t)
                 parts = [pred.filter(pl.Series(np.searchsorted(edges, dur, side="right") == b))
                          for b in range(len(edges) + 1)]
-                layered.append([gauc(_auc_table(p, "long_view", col)) for p in parts])
+                layered.append([gauc(auc_table(p, "long_view", col)) for p in parts])
                 coverage = [valid_user_ratio(*(p[c].to_numpy() for c in ("long_view", "user_id", "date")))
                             if p.height else float("nan") for p in parts]
             top[name], strata[name] = float(np.mean(tops)), np.mean(layered, axis=0).tolist()
@@ -131,12 +131,12 @@ class _Collector:
         # 参照：不用模型的排序、真实播放时长的排序、验证集中位数
         play = pred["play_ms"].to_numpy()
         xauc["duration_only"] = [user_day_xauc(play, dur, u, d)] * len(self.seeds)
-        lv["duration_only"] = [_auc_table(pred, "long_view", "duration_ms")] * len(self.seeds)
+        lv["duration_only"] = [auc_table(pred, "long_view", "duration_ms")] * len(self.seeds)
         top["duration_only"] = top1_duration(dur, dur, u, d)[0]
         constant = next(iter(self.preds("wt_log", "valid")))["play_ms"].median()
 
-        x = _compare(xauc, "wt_log", self.n_boot)
-        v = _compare(lv, "wt_log", self.n_boot)
+        x = compare(xauc, "wt_log", self.n_boot)
+        v = compare(lv, "wt_log", self.n_boot)
         mae = {name: mean_metric(self.results(model), split, "mae") for name, model, _ in variants}
         mae |= {"d2q_quantile": float("nan"), "duration_only": float("nan")}  # 不是播放秒数的预测
         rows = [{"model": m, "xauc": x[m]["gauc"], "xauc_diff": x[m]["diff"], "xauc_seed_diffs": x[m]["seed_diffs"],
@@ -259,7 +259,7 @@ def collect_m2(cfg: DictConfig) -> dict:
 # ---- 渲染 ----
 
 
-def _table(header: list[str], rows: Iterable[list[str]]) -> list[str]:
+def table(header: list[str], rows: Iterable[list[str]]) -> list[str]:
     lines = [header, ["---"] * len(header), *rows]
     return ["| " + " | ".join(r) + " |" for r in lines] + [""]
 
@@ -282,7 +282,7 @@ def _render_targets(key: str, full: bool) -> Callable[[dict], list[str]]:
         lines = []
         for target, rows in data[key].items():
             lines += [f"**{TARGET_NAMES[target]}**", ""]
-            lines += _table(["模型", "GAUC（95% CI）", *extra.values(), "相对基线 GAUC（95% CI）"], (
+            lines += table(["模型", "GAUC（95% CI）", *extra.values(), "相对基线 GAUC（95% CI）"], (
                 [r["model"], fmt_ci(r["gauc"]), *(fmt_num(r[k]) for k in extra), fmt_diff(r["diff"], r["seed_diffs"])] for r in rows))
         return lines
     return section
@@ -295,14 +295,14 @@ def _render_watch(meta: dict) -> Callable[[dict], list[str]]:
     def section(data: dict) -> list[str]:
         extra = data["watch_layers"]
         return [
-            *_table(["模型", "XAUC（95% CI）", "相对基线 XAUC", "MAE（秒）", "长播 GAUC（95% CI）", "相对基线长播 GAUC", "首位视频时长（秒）"], (
+            *table(["模型", "XAUC（95% CI）", "相对基线 XAUC", "MAE（秒）", "长播 GAUC（95% CI）", "相对基线长播 GAUC", "首位视频时长（秒）"], (
                 [r["model"], fmt_ci(r["xauc"]), fmt_diff(r["xauc_diff"], r["xauc_seed_diffs"]), fmt_num(r["mae"]), fmt_ci(r["long_view"]),
                  fmt_diff(r["long_view_diff"], r["long_view_seed_diffs"]), f"{r['top1_duration']:.2f}"] for r in data["watch"])),
             f"参照：组内平均时长 {extra['avg_duration']:.2f} 秒；按真实播放时长排序，首位视频平均 {extra['true_top1_duration']:.2f} 秒，"
             "模型高于后者才说明偏向长视频。"
             f"固定预测 {extra['constant']:.2f} 秒（验证集播放中位数）的 MAE 为 {extra['constant_mae']:.4f} 秒。", "",
             "按视频时长分层的长播 GAUC：", "",
-            *_table(["模型", *layers], [
+            *table(["模型", *layers], [
                 *([m, *map(fmt_num, v)] for m, v in extra["strata"].items()),
                 ["有效用户占比", *map(fmt_num, extra["coverage"])]]),
         ]
@@ -313,7 +313,7 @@ def _render_calibration(data: dict) -> list[str]:
     lines = []
     for target, rows in data["calibration"].items():
         lines += [f"**{TARGET_NAMES[target]}**", ""]
-        lines += _table(["方法", "ECE", "PCOC", "LogLoss", "GAUC"], (
+        lines += table(["方法", "ECE", "PCOC", "LogLoss", "GAUC"], (
             [r["method"], *(_spread(r[k]) for k in ("ece", "pcoc", "logloss", "gauc"))] for r in rows))
     return lines
 
@@ -326,14 +326,14 @@ def _render_fusion(best: str) -> Callable[[dict], list[str]]:
         rows = [[names[r["route"]] + ("（最佳单路）" if r["route"] == best else ""), *(fmt_num(r[k]) for k in keys)]
                 for r in f["rows"]]
         rows.append(["融合 - 最佳单路（95% CI）", *(fmt_diff(f["diff"][k], f["seed_diffs"][k]) for k in keys)])
-        return _table(["分数", *(f"{v} GAUC" for v in _FUSION_LABELS.values()), "三项平均"], rows)
+        return table(["分数", *(f"{v} GAUC" for v in _FUSION_LABELS.values()), "三项平均"], rows)
     return section
 
 
 def render_m2(report: dict) -> str:
     meta = report["meta"]
     lines = ["## 模型规模", ""]
-    lines += _table(["模型", "网络数", "每个网络的非嵌入参数", "总参数"], (
+    lines += table(["模型", "网络数", "每个网络的非嵌入参数", "总参数"], (
         [m, str(p["n_nets"]), f"{p['params_non_embedding'] // p['n_nets']:,}", f"{p['params_total']:,}"]
         for m, p in meta["params"].items()))
     lines += _both_splits(report, "1. 多目标（基线 single）", _render_targets("multitask", full=True))
