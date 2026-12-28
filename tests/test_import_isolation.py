@@ -48,3 +48,11 @@ def test_write_json_roundtrip(tmp_path):
 
 def test_m2_report_does_not_import_torch():
     assert "torch" not in _modules_after("import feedrec.eval.report_m2, feedrec.features.store")
+
+
+def test_density_does_not_import_torch():
+    assert "torch" not in _modules_after("import feedrec.rank.density")
+
+
+def test_m3_report_imports_neither_torch_nor_lightgbm():
+    assert not {"torch", "lightgbm"} & _modules_after("import feedrec.eval.report_m3")

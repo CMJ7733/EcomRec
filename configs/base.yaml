@@ -76,3 +76,20 @@ calib:
   n_bins: 20
 fusion:
   grid: [0, 0.5, 1, 2]
+
+# ---- M3 ----
+
+debias:
+  days: ["2022-04-22", "2022-04-24"]   # 随机流量中可用于训练的日期，微调底座训练到前一天为止
+  tab: 1                               # 随机流量 99.5% 在该 tab
+  seeds: [42, 2026, 7733, 1, 2]
+  targets: [is_click, long_view, is_skip]
+  weight_caps: [5, 20, null]           # 密度比的截断阈值，null 为不截断
+  n_folds: 5
+  finetune:
+    lrs: [0.001, 0.0001]
+    epochs: 30                         # 每轮只有约 12 步
+  replay:
+    ks: [10, 100, 500]                 # 主报 100
+    hour: 20
+    users_per_chunk: 200

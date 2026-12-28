@@ -22,7 +22,9 @@ def main() -> None:
     steps += [["04_train.py", f"model={m}", f"stage={s}"] for s in ("valid", "test") for m in MODELS]
     steps += [["05_report.py"]]
     steps += [["04_train.py", f"model={M2_MODELS}", f"stage={s}"] for s in ("valid", "test")]
-    steps += [["06_report_m2.py"]]
+    steps += [["06_report_m2.py"], ["07_debias_data.py"]]
+    steps += [["08_debias.py", f"stage={s}"] for s in ("valid", "test")]
+    steps += [["09_report_m3.py"]]
     # 每一步独立进程：LightGBM 与 torch 不共存，也与 Colab 上的运行方式一致
     for script, *extra in steps:
         subprocess.run([sys.executable, str(SCRIPTS / script), *common, *extra], check=True)

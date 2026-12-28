@@ -35,3 +35,11 @@ calib:
   min_count: 30
 fusion:
   grid: [0, 1]
+debias:
+  seeds: [42, 2026]
+  weight_caps: [5, null]
+  n_folds: 2
+  finetune:
+    epochs: 2
+  replay:
+    ks: [10, 50]

@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 from omegaconf import DictConfig
 
-from feedrec.eval.bootstrap import CI, bootstrap_diff, bootstrap_gauc
+from feedrec.eval.bootstrap import CI, bootstrap_diff, bootstrap_gauc, same_sign
 from feedrec.eval.rank_metrics import user_day_auc
 from feedrec.eval.results import is_done, load_predictions, load_result, run_dir, run_hash
 from feedrec.features.store import load_manifest
@@ -27,10 +27,10 @@ def require_done(runs: dict[tuple, Path], split: str) -> None:
         raise FileNotFoundError(f"{split} 缺少这些运行：{missing}")
 
 
-def check_runs(runs: dict[tuple, Path], split: str) -> tuple[str, dict[str, str]]:
+def check_runs(runs: dict[tuple, Path], split: str, valid_split: str = "valid") -> tuple[str, dict[str, str]]:
     """运行齐全、测试来自同一提交、每个模型的训练来自同一提交，否则报错。
 
-    键的第一项为模型名。返回（测试提交，{模型: 训练提交}）。
+    键的第一项为模型名，valid_split 为训练时写出的验证切分。返回（测试提交，{模型: 训练提交}）。
     """
     require_done(runs, split)
     results = {k: load_result(d) for k, d in runs.items()}
@@ -40,7 +40,7 @@ def check_runs(runs: dict[tuple, Path], split: str) -> tuple[str, dict[str, str]
 
     train_shas = {}
     for m in dict.fromkeys(k[0] for k in runs):
-        shas_m = {r["metrics"].get("valid", {}).get("git_sha") for (name, *_), r in results.items() if name == m}
+        shas_m = {r["metrics"].get(valid_split, {}).get("git_sha") for (name, *_), r in results.items() if name == m}
         if len(shas_m) > 1:
             raise ValueError(f"{m} 的各次训练来自不同提交：{sorted(map(str, shas_m))}，请删除旧运行后重训")
         train_shas[m] = shas_m.pop()
@@ -85,13 +85,16 @@ def fmt_ci(ci: CI) -> str:
     return "—" if math.isnan(ci.mean) else f"{ci.mean:.4f} [{ci.lo:.4f}, {ci.hi:.4f}]"
 
 
-def fmt_diff(ci: CI | None) -> str:
+def fmt_diff(ci: CI | None, seeds: list[float] | None = None) -> str:
+    """seeds 为逐种子差值；区间不含 0 但种子不同号时注明"""
     if ci is None:
         return "基线"
     if math.isnan(ci.mean):
         return "—"
     text = f"{ci.mean:+.4f} [{ci.lo:+.4f}, {ci.hi:+.4f}]"
-    return text + "（无显著差异）" if ci.lo <= 0 <= ci.hi else text
+    if ci.lo <= 0 <= ci.hi:
+        return text + "（无显著差异）"
+    return text if seeds is None or same_sign(seeds) else text + "（种子方向不一致）"
 
 
 def render(report: dict) -> str:
