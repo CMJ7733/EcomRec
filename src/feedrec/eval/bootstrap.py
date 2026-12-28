@@ -6,6 +6,8 @@ from typing import NamedTuple
 import numpy as np
 import polars as pl
 
+from feedrec.eval.rank_metrics import gauc
+
 _CHUNK = 50
 
 
@@ -55,6 +57,16 @@ def bootstrap_diff(a: list[pl.DataFrame], b: list[pl.DataFrame], n_boot: int, se
     if not ta.select("user_id", "date").equals(tb.select("user_id", "date")):
         raise ValueError("两个模型的有效用户集合不一致，无法配对比较")
     return _bootstrap(ta.with_columns(auc=ta["auc"] - tb["auc"]), n_boot, seed)
+
+
+def seed_diffs(a: list[pl.DataFrame], b: list[pl.DataFrame]) -> list[float]:
+    """逐个种子的差值 a - b。bootstrap 区间只反映用户抽样，训练随机性要看这里"""
+    return [gauc(x) - gauc(y) for x, y in zip(a, b, strict=True)]
+
+
+def same_sign(diffs: list[float]) -> bool:
+    """全部严格大于 0，或全部严格小于 0"""
+    return all(d > 0 for d in diffs) or all(d < 0 for d in diffs)
 
 
 def bootstrap_composite_diff(

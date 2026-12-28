@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 from omegaconf import DictConfig
 
-from feedrec.eval.bootstrap import CI, bootstrap_diff, bootstrap_gauc
+from feedrec.eval.bootstrap import CI, bootstrap_diff, bootstrap_gauc, same_sign
 from feedrec.eval.rank_metrics import user_day_auc
 from feedrec.eval.results import is_done, load_predictions, load_result, run_dir, run_hash
 from feedrec.features.store import load_manifest
@@ -85,13 +85,16 @@ def fmt_ci(ci: CI) -> str:
     return "—" if math.isnan(ci.mean) else f"{ci.mean:.4f} [{ci.lo:.4f}, {ci.hi:.4f}]"
 
 
-def fmt_diff(ci: CI | None) -> str:
+def fmt_diff(ci: CI | None, seeds: list[float] | None = None) -> str:
+    """seeds 为逐种子差值；区间不含 0 但种子不同号时注明"""
     if ci is None:
         return "基线"
     if math.isnan(ci.mean):
         return "—"
     text = f"{ci.mean:+.4f} [{ci.lo:+.4f}, {ci.hi:+.4f}]"
-    return text + "（无显著差异）" if ci.lo <= 0 <= ci.hi else text
+    if ci.lo <= 0 <= ci.hi:
+        return text + "（无显著差异）"
+    return text if seeds is None or same_sign(seeds) else text + "（种子方向不一致）"
 
 
 def render(report: dict) -> str:

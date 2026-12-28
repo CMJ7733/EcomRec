@@ -9,7 +9,7 @@ import pytest
 
 from feedrec.config import load_config
 from feedrec.eval import results
-from feedrec.eval.bootstrap import bootstrap_composite_diff
+from feedrec.eval.bootstrap import CI, bootstrap_composite_diff
 from feedrec.eval.calibration import ece
 from feedrec.eval.rank_metrics import gauc, user_day_auc
 from feedrec.eval.report_m2 import collect_m2, render_m2
@@ -253,3 +253,54 @@ def test_missing_m1_run_is_listed(m2):
     (run_dir(m2.cfg, "deepfm", "long_view", 42) / "result.json").unlink()
     with pytest.raises(FileNotFoundError, match="deepfm-long_view-s42"):
         collect_m2(m2.cfg)
+
+
+FLAG = "（种子方向不一致）"  # 说明文字里另有一处不带括号的
+SIGNIFICANT, MIXED = CI(-0.002, -0.003, -0.001), [-0.008, 0.003]
+
+
+def _agreeing(report):
+    """把报告中全部差值改成区间不含 0 且种子同号，之后逐处改动才能定位"""
+    def fix(row, diff, seeds):
+        if row[diff] is not None:
+            row[diff], row[seeds] = SIGNIFICANT, [-0.001, -0.002]
+
+    for split in report["splits"].values():
+        for key in ("multitask", "tab_gate", "vs_m1"):
+            for rows in split[key].values():
+                for row in rows:
+                    fix(row, "diff", "seed_diffs")
+        for row in split["watch"]:
+            fix(row, "xauc_diff", "xauc_seed_diffs")
+            fix(row, "long_view_diff", "long_view_seed_diffs")
+        f = split["fusion"]
+        for k in f["diff"]:
+            f["diff"][k], f["seed_diffs"][k] = SIGNIFICANT, [-0.001, -0.002]
+    return report
+
+
+def test_agreeing_seeds_are_not_flagged(m2):
+    assert FLAG not in render_m2(_agreeing(collect_m2(m2.cfg)))
+
+
+@pytest.mark.parametrize("place", ["multitask", "xauc", "long_view", "fusion"])
+def test_mixed_seed_signs_are_flagged(m2, place):
+    """区间不含 0 但种子方向不一致时，报告必须注明；含 0 时只写无显著差异"""
+    r = _agreeing(collect_m2(m2.cfg))
+    data = r["splits"]["test_random"]
+    target, key = {"multitask": (data["multitask"]["long_view"][1], "seed_diffs"),
+                   "xauc": (data["watch"][1], "xauc_seed_diffs"),
+                   "long_view": (data["watch"][1], "long_view_seed_diffs"),
+                   "fusion": (data["fusion"]["seed_diffs"], "composite")}[place]
+    target[key] = MIXED
+    assert render_m2(r).count(FLAG) == 1
+
+
+def test_seed_diffs_average_to_the_diff(m2):
+    """各种子有效用户相同，差值的种子平均必须等于区间中心"""
+    data = collect_m2(m2.cfg)["splits"]["test_random"]
+    f, w = data["fusion"], data["watch"][1]
+    pairs = [(f["diff"][k], f["seed_diffs"][k]) for k in f["diff"]]
+    pairs += [(w["xauc_diff"], w["xauc_seed_diffs"]), (w["long_view_diff"], w["long_view_seed_diffs"])]
+    for ci, seeds in pairs:
+        assert len(seeds) == len(m2.cfg.seeds) and np.mean(seeds) == pytest.approx(ci.mean)

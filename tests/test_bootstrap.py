@@ -6,7 +6,7 @@ import numpy as np
 import polars as pl
 import pytest
 
-from feedrec.eval.bootstrap import bootstrap_diff, bootstrap_gauc
+from feedrec.eval.bootstrap import bootstrap_diff, bootstrap_gauc, same_sign, seed_diffs
 from feedrec.eval.rank_metrics import gauc
 
 
@@ -60,3 +60,14 @@ def test_days_of_one_user_are_resampled_together():
     many = pl.concat([base.with_columns(date=pl.lit(d, dtype=pl.Int32)) for d in range(5)])
     a, b = bootstrap_gauc([base], 2000), bootstrap_gauc([many], 2000)
     assert b.hi - b.lo == pytest.approx(a.hi - a.lo, rel=0.1)
+
+
+def test_seed_diffs_are_per_seed(t):
+    up, down = t.with_columns(pl.col("auc") + 0.1), t.with_columns(pl.col("auc") - 0.1)
+    assert seed_diffs([up, down], [t, t]) == pytest.approx([0.1, -0.1])
+
+
+@pytest.mark.parametrize("diffs, want", [
+    ([0.1, 0.2], True), ([-0.1, -0.2], True), ([0.1, -0.1], False), ([0.1, 0.0], False), ([0.0, -0.1], False)])
+def test_same_sign_is_strict(diffs, want):
+    assert same_sign(diffs) is want

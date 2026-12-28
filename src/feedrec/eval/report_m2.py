@@ -7,7 +7,12 @@ import numpy as np
 import polars as pl
 from omegaconf import DictConfig
 
-from feedrec.eval.bootstrap import bootstrap_composite_diff, bootstrap_diff, bootstrap_gauc
+from feedrec.eval.bootstrap import (
+    bootstrap_composite_diff,
+    bootstrap_diff,
+    bootstrap_gauc,
+    seed_diffs,
+)
 from feedrec.eval.calibration import TabCalibrator, ece, pcoc
 from feedrec.eval.fusion import (
     COMPOSITE,
@@ -55,7 +60,8 @@ def _auc_table(df: pl.DataFrame, y: str, score: str) -> pl.DataFrame:
 def _compare(tables: dict[str, SeedTables], baseline: str, n_boot: int) -> dict[str, dict]:
     """每个模型的 GAUC 与相对基线的配对差值"""
     return {m: {"gauc": bootstrap_gauc(t, n_boot),
-                "diff": None if m == baseline else bootstrap_diff(t, tables[baseline], n_boot)}
+                "diff": None if m == baseline else bootstrap_diff(t, tables[baseline], n_boot),
+                "seed_diffs": None if m == baseline else seed_diffs(t, tables[baseline])}
             for m, t in tables.items()}
 
 
@@ -133,8 +139,9 @@ class _Collector:
         v = _compare(lv, "wt_log", self.n_boot)
         mae = {name: mean_metric(self.results(model), split, "mae") for name, model, _ in variants}
         mae |= {"d2q_quantile": float("nan"), "duration_only": float("nan")}  # 不是播放秒数的预测
-        rows = [{"model": m, "xauc": x[m]["gauc"], "xauc_diff": x[m]["diff"], "mae": mae[m],
-                 "long_view": v[m]["gauc"], "long_view_diff": v[m]["diff"], "top1_duration": top[m] / 1000}
+        rows = [{"model": m, "xauc": x[m]["gauc"], "xauc_diff": x[m]["diff"], "xauc_seed_diffs": x[m]["seed_diffs"],
+                 "mae": mae[m], "long_view": v[m]["gauc"], "long_view_diff": v[m]["diff"],
+                 "long_view_seed_diffs": v[m]["seed_diffs"], "top1_duration": top[m] / 1000}
                 for m in x]
         return rows, {
             "avg_duration": avg / 1000, "strata": strata, "coverage": coverage,
@@ -192,7 +199,10 @@ class _Collector:
             rows.append({"route": name, **g, "composite": composite(g)})
         a, b = tables["fusion"], tables[best]
         diff = {"composite": bootstrap_composite_diff({t: a[t] for t in COMPOSITE}, {t: b[t] for t in COMPOSITE}, self.n_boot)}
-        return {"rows": rows, "diff": diff | {t: bootstrap_diff(a[t], b[t], self.n_boot) for t in _FUSION_LABELS}}
+        diff |= {t: bootstrap_diff(a[t], b[t], self.n_boot) for t in _FUSION_LABELS}
+        seeds = {t: seed_diffs(a[t], b[t]) for t in _FUSION_LABELS}
+        seeds["composite"] = np.mean([seeds[t] for t in COMPOSITE], axis=0).tolist()
+        return {"rows": rows, "diff": diff, "seed_diffs": seeds}
 
 
 def select_model(cfg: DictConfig) -> tuple[str, dict[str, float]]:
@@ -273,7 +283,7 @@ def _render_targets(key: str, full: bool) -> Callable[[dict], list[str]]:
         for target, rows in data[key].items():
             lines += [f"**{TARGET_NAMES[target]}**", ""]
             lines += _table(["模型", "GAUC（95% CI）", *extra.values(), "相对基线 GAUC（95% CI）"], (
-                [r["model"], fmt_ci(r["gauc"]), *(fmt_num(r[k]) for k in extra), fmt_diff(r["diff"])] for r in rows))
+                [r["model"], fmt_ci(r["gauc"]), *(fmt_num(r[k]) for k in extra), fmt_diff(r["diff"], r["seed_diffs"])] for r in rows))
         return lines
     return section
 
@@ -286,8 +296,8 @@ def _render_watch(meta: dict) -> Callable[[dict], list[str]]:
         extra = data["watch_layers"]
         return [
             *_table(["模型", "XAUC（95% CI）", "相对基线 XAUC", "MAE（秒）", "长播 GAUC（95% CI）", "相对基线长播 GAUC", "首位视频时长（秒）"], (
-                [r["model"], fmt_ci(r["xauc"]), fmt_diff(r["xauc_diff"]), fmt_num(r["mae"]), fmt_ci(r["long_view"]),
-                 fmt_diff(r["long_view_diff"]), f"{r['top1_duration']:.2f}"] for r in data["watch"])),
+                [r["model"], fmt_ci(r["xauc"]), fmt_diff(r["xauc_diff"], r["xauc_seed_diffs"]), fmt_num(r["mae"]), fmt_ci(r["long_view"]),
+                 fmt_diff(r["long_view_diff"], r["long_view_seed_diffs"]), f"{r['top1_duration']:.2f}"] for r in data["watch"])),
             f"参照：组内平均时长 {extra['avg_duration']:.2f} 秒；按真实播放时长排序，首位视频平均 {extra['true_top1_duration']:.2f} 秒，"
             "模型高于后者才说明偏向长视频。"
             f"固定预测 {extra['constant']:.2f} 秒（验证集播放中位数）的 MAE 为 {extra['constant_mae']:.4f} 秒。", "",
@@ -315,7 +325,7 @@ def _render_fusion(best: str) -> Callable[[dict], list[str]]:
         f, keys = data["fusion"], [*_FUSION_LABELS, "composite"]
         rows = [[names[r["route"]] + ("（最佳单路）" if r["route"] == best else ""), *(fmt_num(r[k]) for k in keys)]
                 for r in f["rows"]]
-        rows.append(["融合 - 最佳单路（95% CI）", *(fmt_diff(f["diff"][k]) for k in keys)])
+        rows.append(["融合 - 最佳单路（95% CI）", *(fmt_diff(f["diff"][k], f["seed_diffs"][k]) for k in keys)])
         return _table(["分数", *(f"{v} GAUC" for v in _FUSION_LABELS.values()), "三项平均"], rows)
     return section
 
@@ -340,6 +350,7 @@ def render_m2(report: dict) -> str:
     lines += [
         "## 说明", "",
         "- GAUC 与 XAUC 按（用户，天）分组、按曝光加权。校准表为种子平均（最小–最大）。三项平均指点击、长播、未秒滑。",
+        "- 区间只反映用户抽样，不含训练随机性。标「种子方向不一致」的差值，各种子有正有负（或为 0），不下结论。",
         "- 选模、校准和融合权重只用普通流量的验证集。随机流量的正样本率不同，校准在那里不保证有效。",
         "- 多目标模型按点击、长播、秒滑的平均 GAUC 早停；单塔的点赞网络按自己的 GAUC 早停。",
         "- 可计算点赞 GAUC 的用户很少，点赞结果只作参考。",
