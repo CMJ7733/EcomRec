@@ -201,6 +201,12 @@ def test_sample_share_is_noted_when_not_effective(m3):
     assert note not in render_m3(r)
     r["conclusion"]["main"] = "相对不纠偏无显著差异"
     assert "40%" in next(x for x in render_m3(r).splitlines() if note in x)
+    r["meta"]["random_share"] = 1.0  # 全部用上时没有外推问题
+    assert note not in render_m3(r)
+
+
+def test_groups_without_parameters_have_plain_names(m3):
+    assert "none--" not in render_m3(collect_m3(m3.cfg))
 
 
 def test_unstable_neighbours_are_tied_but_keep_ranks(m3):

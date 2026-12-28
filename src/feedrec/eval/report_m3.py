@@ -95,6 +95,10 @@ def _check_milestone(name: str, runs: dict[tuple, Path], valid_split: str = "val
     return checked[0]
 
 
+def _name(group: str, param: str) -> str:
+    return group if param == "-" else f"{group} {param}"
+
+
 def _mean(values: list[float | None]) -> float:
     return float("nan") if None in values else float(np.mean(values))
 
@@ -222,7 +226,7 @@ def collect_m3(cfg: DictConfig) -> dict:
         "splits": splits, "replay": replay, "randomness": randomness_check(assign_split(log, cfg)),
         "meta": {
             "selected": {g: v.param for g, v in c.selected.items()},
-            "valid_scores": {f"{v.group}-{v.param}": valid_score(cfg, v) for v in variants(cfg)},
+            "valid_scores": {_name(v.group, v.param): valid_score(cfg, v) for v in variants(cfg)},
             "vs_pre": c.vs_pre(), "best_epochs": c.best_epochs(), "finetune_epochs": cfg.debias.finetune.epochs,
             "n_finetune": n_ft, "random_share": n_ft / density["n_rand"], "density_auc": density["auc"],
             "effective_ratio": {"不截断" if cap is None else f"{cap:g}": effective_ratio(clip_weights(raw, cap))
@@ -296,7 +300,7 @@ def _render_conclusion(report: dict) -> list[str]:
     main, meta = report["conclusion"]["main"], report["meta"]
     lines = ["## 结论", "", f"- **主结论**（随机流量长播，`ft_rand`）：**{main}**",
              f"- 次要结果（随机流量长播，`weight - none`）：{report['conclusion']['weight']}"]
-    if main != EFFECTIVE:
+    if main != EFFECTIVE and meta["random_share"] < 1:
         lines.append(f"- 受对照组样本量限制，微调只用了 {meta['n_finetune']:,} 条随机样本，占 3 天随机流量的 {meta['random_share']:.0%}，"
                      "不能外推为「全部随机流量也无效」。")
     return [*lines, ""]
@@ -307,7 +311,7 @@ def _render_training(meta: dict) -> list[str]:
     late = [g for g in FT_GROUPS if limit in meta["best_epochs"][g]]
     lines = ["## 5. 选参与训练", "",
              *table(["组与参数", "随机验证段长播 GAUC", ""], (
-                 [name, fmt_num(s), "选中" if name in {f"{g}-{p}" for g, p in meta["selected"].items()} else ""]
+                 [name, fmt_num(s), "选中" if name in {_name(g, p) for g, p in meta["selected"].items()} else ""]
                  for name, s in meta["valid_scores"].items())),
              *table(["微调 − `pre`（随机验证段 GAUC）", *(TARGET_NAMES[t] for t in meta["vs_pre"]["ft_rand"])], (
                  [g, *("—" if math.isnan(v) else f"{v:+.4f}" for v in d.values())] for g, d in meta["vs_pre"].items())),
@@ -331,7 +335,7 @@ def render_m3(report: dict) -> str:
             [r["group"], fmt_num(r["logloss"]), fmt_num(r["pcoc"])] for r in rows))]
     lines += _render_replay(report) + _render_training(meta)
     shas = "；".join(f"{m} `{s}`" for m, s in meta["test_sha"].items())
-    train = "；".join(f"{g}（{meta['selected'][g]}）`{s}`" for g, s in meta["train_sha"].items())
+    train = "；".join(f"{_name(g, meta['selected'][g])} `{s}`" for g, s in meta["train_sha"].items())
     return "\n".join(lines + [
         "## 说明", "",
         "- 只有区间不含 0 且全部种子严格同向，才写「有效」或「更差」。先判 `ft_rand - none`，胜过之后才用 `ft_rand - ft_std` 检验收益是否只来自再训练。",
