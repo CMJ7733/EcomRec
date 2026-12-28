@@ -12,6 +12,14 @@ def masked_bce(out: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
     return (loss.sum(0) / mask.sum(0).clamp(min=1)).sum()
 
 
+def weighted_bce(out: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
+    """y 最后一列为样本权重，其余列同 masked_bce；按有定义样本的权重之和归一"""
+    y, w = y[:, :-1], y[:, -1:]
+    w = w * ~y.isnan()
+    loss = F.binary_cross_entropy_with_logits(out.float(), y.nan_to_num(), reduction="none") * w
+    return (loss.sum(0) / w.sum(0).clamp(min=1e-12)).sum()
+
+
 def log_mse(out: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
     """y 为播放秒数"""
     return F.mse_loss(out.float().squeeze(-1), torch.log1p(y))

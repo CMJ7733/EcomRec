@@ -41,15 +41,16 @@ def make_ranker(model: str, cfg: DictConfig, pipe: FeaturePipeline):
     return Ranker(cfg, pipe)
 
 
-def pending(path: Path, stage: str, filename: str) -> list[str]:
-    """该阶段还没完成的切分；为空时已写日志，调用方直接返回"""
-    todo = [s for s in STAGE_SPLITS[stage] if not is_done(path, s)]
+def pending(path: Path, stage: str, filename: str, valid_split: str = "valid") -> list[str]:
+    """该阶段还没完成的切分；为空时已写日志，调用方直接返回。valid_split 为训练阶段写出的切分"""
+    splits = [valid_split] if stage == "valid" else STAGE_SPLITS[stage]
+    todo = [s for s in splits if not is_done(path, s)]
     # 模型文件丢失（例如 Drive 未同步完）且还没测试过，需要重训
     tested = all(is_done(path, s) for s in STAGE_SPLITS["test"])
     if stage == "valid" and not tested and not (path / filename).exists():
-        todo = STAGE_SPLITS["valid"]
+        todo = splits
     if not todo:
-        if stage == "valid" and (sha := load_result(path)["metrics"]["valid"]["git_sha"]) != git_sha():
+        if stage == "valid" and (sha := load_result(path)["metrics"][valid_split]["git_sha"]) != git_sha():
             log.warning(f"{path.name} 由旧提交 {sha} 训练；若模型代码有改动，请删除该目录后重跑")
         log.info(f"已完成，跳过：{path.name} {stage}")
     return todo

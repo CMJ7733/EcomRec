@@ -27,10 +27,10 @@ def require_done(runs: dict[tuple, Path], split: str) -> None:
         raise FileNotFoundError(f"{split} 缺少这些运行：{missing}")
 
 
-def check_runs(runs: dict[tuple, Path], split: str) -> tuple[str, dict[str, str]]:
+def check_runs(runs: dict[tuple, Path], split: str, valid_split: str = "valid") -> tuple[str, dict[str, str]]:
     """运行齐全、测试来自同一提交、每个模型的训练来自同一提交，否则报错。
 
-    键的第一项为模型名。返回（测试提交，{模型: 训练提交}）。
+    键的第一项为模型名，valid_split 为训练时写出的验证切分。返回（测试提交，{模型: 训练提交}）。
     """
     require_done(runs, split)
     results = {k: load_result(d) for k, d in runs.items()}
@@ -40,7 +40,7 @@ def check_runs(runs: dict[tuple, Path], split: str) -> tuple[str, dict[str, str]
 
     train_shas = {}
     for m in dict.fromkeys(k[0] for k in runs):
-        shas_m = {r["metrics"].get("valid", {}).get("git_sha") for (name, *_), r in results.items() if name == m}
+        shas_m = {r["metrics"].get(valid_split, {}).get("git_sha") for (name, *_), r in results.items() if name == m}
         if len(shas_m) > 1:
             raise ValueError(f"{m} 的各次训练来自不同提交：{sorted(map(str, shas_m))}，请删除旧运行后重训")
         train_shas[m] = shas_m.pop()

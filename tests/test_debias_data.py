@@ -1,13 +1,11 @@
 """随机流量特征：口径与主特征一致，不影响主特征指纹，过期时报错"""
 from __future__ import annotations
 
-import shutil
 from datetime import date
 
 import polars as pl
 import pytest
 
-from feedrec.config import load_config
 from feedrec.data.schema import TARGETS
 from feedrec.features.debias import (
     build_debias_features,
@@ -19,35 +17,9 @@ from feedrec.features.debias import (
     weights_id,
 )
 from feedrec.features.pipeline import INPUT_COLUMNS
-from feedrec.features.store import SPLIT_FILTERS, feature_dir, fingerprint, write_manifest
+from feedrec.features.store import feature_dir, fingerprint, write_manifest
 from feedrec.quality.contracts import DataContractViolation
 from feedrec.rank.density import build_weights
-
-
-@pytest.fixture(scope="module")
-def template(tmp_path_factory, tables, pipe, interim_dir):
-    """与 01、03 的输出布局相同"""
-    work = tmp_path_factory.mktemp("debias")
-    (work / "interim").mkdir()
-    shutil.copy(interim_dir / "log.parquet", work / "interim")
-    cfg = _cfg(work)
-    out = feature_dir(cfg)
-    pipe.save(out / "pipeline")
-    for name, (split, rand) in SPLIT_FILTERS.items():
-        rows = tables[0].filter((pl.col("split") == split) & (pl.col("is_rand") == rand))
-        pipe.transform(rows.select(*INPUT_COLUMNS, "time_ms", *TARGETS)).write_parquet(out / f"{name}.parquet")
-    write_manifest(cfg, fingerprint(out))
-    return work
-
-
-def _cfg(work):
-    return load_config("smoke", [f"work_dir={work}", "features.use_user_table=true"])
-
-
-@pytest.fixture
-def built(template, tmp_path):
-    shutil.copytree(template, tmp_path / "work")
-    return _cfg(tmp_path / "work")
 
 
 def _edit_log(cfg, **exprs):
