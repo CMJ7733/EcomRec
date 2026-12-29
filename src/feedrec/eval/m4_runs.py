@@ -28,3 +28,27 @@ def seq_run_dir(cfg: DictConfig, variant: SeqVariant, seed: int) -> Path:
     key = digest({"features": load_manifest(cfg)["build_id"], "seq": seq_build_id(cfg), "net": cfg.net,
                   "single": cfg.single, "shared": shared, "span": variant.span, "realtime": variant.realtime})
     return Path(cfg.work_dir) / "runs" / f"{variant.name}-{cfg.seq.target}-s{seed}-{key}"
+
+
+RECALL_BASELINES = ("pop", "itemcf")
+TWO_TOWERS = ("tt", "tt_text", "tt_hard")
+RECALL_MODELS = (*RECALL_BASELINES, *TWO_TOWERS)
+
+
+def recall_seeds(cfg: DictConfig, model: str) -> list[int]:
+    """热门与 ItemCF 没有随机性，只跑一次"""
+    return [0] if model in RECALL_BASELINES else list(cfg.seeds)
+
+
+def _recall_params(cfg: DictConfig, model: str) -> object:
+    r = cfg.recall
+    if model == "pop":
+        return r.popular_days
+    if model == "itemcf":
+        return r.itemcf_decays
+    raise ValueError(f"未知召回模型：{model}")
+
+
+def recall_run_dir(cfg: DictConfig, model: str, seed: int) -> Path:
+    key = digest({"features": load_manifest(cfg)["build_id"], "k": max(cfg.recall.ks), "params": _recall_params(cfg, model)})
+    return Path(cfg.work_dir) / "runs" / f"rc_{model}-recall-s{seed}-{key}"

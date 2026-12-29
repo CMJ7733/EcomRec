@@ -39,3 +39,10 @@ def recall_ceiling(truth: pl.DataFrame, k: int) -> float:
     """一天的真实长播可能多于 k 个，此时 Recall@k 到不了 1"""
     n = truth.group_by(_QUERY).len("n")["n"]
     return float((n.clip(upper_bound=k) / n).mean())
+
+
+def summarize(recs: pl.DataFrame, truth: pl.DataFrame, n_items: int, ks: list[int]) -> dict[str, float]:
+    """写入 result.json 的汇总指标。NDCG 用最小的 k，覆盖率用最大的 k"""
+    hits, lo, hi = hit_table(recs, truth), min(ks), max(ks)
+    return {**{f"recall@{k}": float(recall_table(hits, k)["auc"].mean()) for k in ks},
+            f"ndcg@{lo}": float(ndcg_table(hits, lo)["auc"].mean()), f"coverage@{hi}": coverage(recs, n_items, hi)}

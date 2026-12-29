@@ -59,4 +59,4 @@ def test_m3_report_imports_neither_torch_nor_lightgbm():
 
 
 def test_m4_data_path_imports_neither_torch_nor_lightgbm():
-    assert not {"torch", "lightgbm"} & _modules_after("import feedrec.features.sequence, feedrec.recall.data")
+    assert not {"torch", "lightgbm"} & _modules_after("import feedrec.features.sequence, feedrec.recall.data, feedrec.recall.baselines")
