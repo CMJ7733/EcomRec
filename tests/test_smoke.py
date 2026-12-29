@@ -8,9 +8,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def _smoke(work):
+def _smoke(work, part="part=m123"):
     return subprocess.run(
-        [sys.executable, "scripts/run_smoke.py", f"work_dir={work}", "targets=[long_view]"],
+        [sys.executable, "scripts/run_smoke.py", f"work_dir={work}", "targets=[long_view]", part],
         cwd=ROOT, capture_output=True, text=True)
 
 

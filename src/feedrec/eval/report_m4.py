@@ -20,7 +20,13 @@ from feedrec.eval.m4_runs import (
     seq_run_dir,
     seq_variants,
 )
-from feedrec.eval.recall_metrics import coverage, hit_table, ndcg_table, recall_ceiling, recall_table
+from feedrec.eval.recall_metrics import (
+    coverage,
+    hit_table,
+    ndcg_table,
+    recall_ceiling,
+    recall_table,
+)
 from feedrec.eval.report import TEST_SPLITS, check_runs, fmt_ci, fmt_diff, fmt_num
 from feedrec.eval.report_m2 import SeedTables, auc_table, table
 from feedrec.eval.report_m3 import EFFECTIVE, verdict
@@ -165,7 +171,7 @@ def collect_m4(cfg: DictConfig) -> dict:
     return {"sequence": sequence, "recall": recall, "ann": _load_ann(cfg), "meta": {
         "seeds": list(cfg.seeds), "n_boot": cfg.n_boot, "features": load_manifest(cfg)["build_id"], "seq": seq_build_id(cfg),
         "test_sha": {"序列": seq_sha, "召回": rec_sha}, "train_sha": seq_train | rec_train,
-        "itemcf": params, "itemcf_on_edge": params["decay"] in (decays[0], decays[-1]),
+        "itemcf": params, "itemcf_on_edge": params["decay"] in (decays[0], decays[-1]) and params["decay"] < 1,  # 1 表示不衰减，没有更大的取值
         "best_epochs": sequence.pop("best_epochs") | recall.pop("best_epochs"),
         "max_epochs": {"seq": cfg.net.epochs, "tt": cfg.recall.two_tower.epochs}}}
 

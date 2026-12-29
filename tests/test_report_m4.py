@@ -199,7 +199,7 @@ def test_mixed_commits_missing_runs_and_foreign_ann_are_rejected(m4):
 def test_boundary_choices_are_flagged(m4, report):
     for seed in m4.seeds:
         write_json({"valid_score": [0.1, 0.2, 0.3]}, seq_run_dir(m4, seq_variants(m4)[1], seed) / "history.json")
-        _edit(recall_run_dir(m4, "itemcf", 0) / "params.json", lambda r: r.update(decay=1.0))
+        _edit(recall_run_dir(m4, "itemcf", 0) / "params.json", lambda r: r.update(decay=0.7))
     r = collect_m4(m4)
     assert r["meta"]["itemcf_on_edge"] and "网格边缘" in render_m4(r)
     assert r["meta"]["best_epochs"]["seq5"] == [3, 3]
@@ -220,3 +220,9 @@ def test_missing_gauc_shows_a_dash(report):
     r = copy.deepcopy(report)
     r["sequence"]["splits"]["test_random"]["rows"][1]["gauc"] = CI(*[float("nan")] * 3)
     assert "nan" not in render_m4(r)
+
+
+def test_no_decay_is_a_natural_limit_not_a_grid_edge(m4):
+    """衰减系数为 1 表示不衰减，不存在更大的取值"""
+    _edit(recall_run_dir(m4, "itemcf", 0) / "params.json", lambda r: r.update(decay=1.0))
+    assert not collect_m4(m4)["meta"]["itemcf_on_edge"]
