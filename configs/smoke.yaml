@@ -59,6 +59,9 @@ recall:
     n_uniform: 64
     batch_size: 256
     epochs: 2
+  ann:
+    ef_search: [20, 100]
+    n_latency: 20
 text:
   model: hash              # 不联网的哈希编码，只供测试与冒烟
   dim: 8

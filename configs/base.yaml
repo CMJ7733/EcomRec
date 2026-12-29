@@ -126,6 +126,11 @@ recall:
     batch_size: 4096
     epochs: 15
     patience: 3
+  ann:
+    m: 32
+    ef_construction: 100
+    ef_search: [200, 400, 800]        # 不小于最大的 K
+    n_latency: 1000
 
 text:                      # 视频文案向量，只用于双塔的 tt_text
   model: BAAI/bge-small-zh-v1.5

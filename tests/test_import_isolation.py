@@ -60,3 +60,13 @@ def test_m3_report_imports_neither_torch_nor_lightgbm():
 
 def test_m4_data_path_imports_neither_torch_nor_lightgbm():
     assert not {"torch", "lightgbm"} & _modules_after("import feedrec.features.sequence, feedrec.recall.data, feedrec.recall.baselines")
+
+
+def test_ann_imports_no_other_openmp_library():
+    assert not {"torch", "lightgbm", "sklearn"} & _modules_after("import feedrec.recall.ann")
+
+
+def test_ann_script_imports_no_other_openmp_library():
+    """脚本还要找运行目录、读提交号，这些依赖同样不能带入 torch 或 LightGBM"""
+    code = "import runpy; runpy.run_path('scripts/14_ann.py', run_name='x')"
+    assert not {"torch", "lightgbm", "sklearn"} & _modules_after(code)

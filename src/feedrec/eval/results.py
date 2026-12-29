@@ -4,7 +4,6 @@ from __future__ import annotations
 import json
 import math
 import os
-import subprocess
 from pathlib import Path
 
 import polars as pl
@@ -19,23 +18,14 @@ from feedrec.eval.rank_metrics import (
     valid_user_ratio,
 )
 from feedrec.features.store import load_manifest
+from feedrec.utils.git import git_sha
 from feedrec.utils.io import write_json, write_parquet
 from feedrec.utils.logger import get_logger
 
 log = get_logger(__name__)
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
-
 MTL_MODELS = ("single", "mmoe", "mmoe_tab", "ple")
 WATCH_MODELS = ("wt_log", "wt_wlr", "wt_d2q")
-
-
-def git_sha(repo: Path = REPO_ROOT) -> str:
-    def git(*args: str) -> str:
-        return subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, check=True).stdout.strip()
-
-    return git("rev-parse", "--short", "HEAD") + (
-        "-dirty" if git("status", "--porcelain", "--untracked-files=no") else "")
 
 
 def model_params(cfg: DictConfig, model: str) -> object:
