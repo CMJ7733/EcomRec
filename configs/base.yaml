@@ -113,3 +113,12 @@ recall:
   itemcf_decays: [0.7, 0.85, 1.0]     # 每过一天的权重，在验证集上选
   heat_edges: [1, 5, 20]              # 查询日之前的曝光次数：0 / 1–4 / 5–19 / ≥20
   fresh_edges: [2, 8, 31]             # 上传天数：0–1 / 2–7 / 8–30 / ≥31
+
+text:                      # 视频文案向量，只用于双塔的 tt_text
+  model: BAAI/bge-small-zh-v1.5
+  revision: 7999e1d3359715c523056ef9478215996d62a620
+  dim: 64
+  max_length: 128
+  batch_size: 512
+  chunk: 100000
+  pca_sample: 200000

@@ -51,3 +51,7 @@ seq:
   attention: [8]
 recall:
   ks: [5, 20]
+text:
+  model: hash              # 不联网的哈希编码，只供测试与冒烟
+  dim: 8
+  chunk: 100

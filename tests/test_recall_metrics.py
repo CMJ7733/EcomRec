@@ -8,7 +8,13 @@ import polars as pl
 import pytest
 
 from feedrec.eval.bootstrap import bootstrap_diff, bootstrap_gauc, seed_diffs
-from feedrec.eval.recall_metrics import coverage, hit_table, ndcg_table, recall_ceiling, recall_table
+from feedrec.eval.recall_metrics import (
+    coverage,
+    hit_table,
+    ndcg_table,
+    recall_ceiling,
+    recall_table,
+)
 
 D = date(2022, 5, 1)
 

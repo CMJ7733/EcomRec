@@ -26,6 +26,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8.3", "ruff>=0.7"]
+text = ["sentence-transformers>=3"]   # 只有编码真实文案时需要
 
 [tool.setuptools.packages.find]
 where = ["src"]
