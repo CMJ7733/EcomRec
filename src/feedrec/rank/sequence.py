@@ -15,7 +15,7 @@ from feedrec.eval.m4_runs import SeqVariant, seq_run_dir
 from feedrec.eval.results import evaluate, save_predictions, save_run
 from feedrec.features.pipeline import FeaturePipeline
 from feedrec.features.sequence import N_FEEDBACK, load_events, load_pointers
-from feedrec.rank.multitask import Encoder, _mlp, _tower
+from feedrec.rank.multitask import Encoder, _mlp, _tower, count_params
 from feedrec.rank.run import feature_loader, pending
 from feedrec.rank.trainer import TensorData, predict, to_tensors, train_model
 from feedrec.utils.io import atomic_write, write_json, write_parquet
@@ -168,7 +168,7 @@ def run_sequence(data: SeqData, variant: SeqVariant, seed: int, stage: str) -> N
         x = data.tensors(split, variant.realtime)
         pred = _table(x, x.y.cpu().numpy(), _score(net, x, cfg.net.batch_size))
         save_predictions(path, split, pred)
-        metrics = evaluate(pred)
+        metrics = evaluate(pred) | {"params_total": count_params(net)["total"]}
         save_run(cfg, path, {"model": variant.name, "target": cfg.seq.target, "seed": seed}, split, metrics)
         log.info(f"{path.name} {split}：GAUC={metrics['gauc']:.4f} AUC={metrics['auc']:.4f}")
     if stage == "valid":  # 结果写完才删，在此之前断开可从检查点恢复
