@@ -1,0 +1,7 @@
+# KuaiRand-1K。审计后填写 single_column_tabs 并锁定，训练开始后不得再改
+dataset: KuaiRand-1K
+split_locked: false
+single_column_tabs: null
+audit_m4: true
+features:
+  hash_buckets: 65536      # 437 万视频多数不足 5 次曝光，全部走哈希桶

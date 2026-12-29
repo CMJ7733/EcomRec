@@ -7,7 +7,8 @@ import pytest
 from polars.testing import assert_frame_equal
 
 from feedrec.config import load_config
-from feedrec.features.pipeline import INPUT_COLUMNS, FeaturePipeline, build_pipeline
+from feedrec.features.pipeline import INPUT_COLUMNS, ITEM_SPARSE, FeaturePipeline, build_pipeline
+from feedrec.features.store import feature_dir
 from feedrec.quality.contracts import (
     DataContractViolation,
     check_feature_columns,
@@ -121,3 +122,29 @@ def test_contracts_pass_and_catch(pipe, tables, test_rows):
     tampered = std.with_columns(long_view=1 - pl.col("long_view"))
     with pytest.raises(DataContractViolation, match="滚动"):
         check_rolling_integrity(pipe, tampered, test_rows.sample(20, seed=0))
+
+
+def test_encode_items_matches_transform(pipe, test_rows):
+    items = pipe.encode_items(test_rows.select("video_id", "duration_ms"))
+    assert items.columns == [f"{c}_idx" for c in ITEM_SPARSE]
+    assert_frame_equal(items, pipe.transform(test_rows).select(items.columns))
+
+
+def test_load_without_tables_encodes_but_refuses_transform(pipe, test_rows, tmp_path):
+    pipe.save(tmp_path)
+    light = FeaturePipeline.load(tmp_path, tables=False)
+    rows = test_rows.select("video_id", "duration_ms")
+    assert_frame_equal(light.encode_items(rows), pipe.encode_items(rows))
+    with pytest.raises(DataContractViolation, match="滚动统计"):
+        light.transform(test_rows)
+
+
+def test_pure_feature_dir_name_is_locked():
+    """目录名一变，M1–M3 的特征与全部运行都会失效"""
+    assert feature_dir(load_config("pure")).name == "52913eff674c"
+
+
+def test_1k_profile_does_not_share_features_with_pure():
+    cfg = load_config("1k")
+    assert cfg.dataset == "KuaiRand-1K" and cfg.features.hash_buckets == 65536
+    assert feature_dir(cfg) != feature_dir(load_config("pure"))

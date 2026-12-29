@@ -1,9 +1,12 @@
 # 公共配置；profile 配置（pure / smoke）覆盖同名项
+dataset: KuaiRand-Pure
 work_dir: work
+raw_dir: null             # 原始 CSV 的目录，空表示 work_dir/raw；1K 太大，Colab 上放本地磁盘
 report_dir: reports
 local_cache: null          # Colab 上设为本地磁盘路径，训练前把特征从 Drive 复制过来
 seeds: [42, 2026, 7733]
 n_boot: 1000
+audit_m4: false           # 审计时追加历史长度、冷视频占比等 M4 所需的计数
 
 # 闭区间日期
 split:

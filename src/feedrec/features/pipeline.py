@@ -30,6 +30,11 @@ _SPARSE = (
     "user_id", "video_id", "author_id", "cat1", "cat2", "first_tag", "music_type",
     "upload_type", "video_type", "tab", "hour", "duration_bucket",
 )
+# 只由视频决定的稀疏特征，召回的物品塔使用
+ITEM_SPARSE = (
+    "video_id", "author_id", "cat1", "cat2", "first_tag", "music_type", "upload_type", "video_type",
+    "duration_bucket",
+)
 _N_DURATION_BUCKETS = 10
 _UNKNOWN_AUTHOR = -1
 
@@ -125,6 +130,11 @@ class FeaturePipeline:
         sparse = joined.select(self._encode(c) for c in self._sparse_raw)
         return rows.hstack(dense).hstack(sparse)
 
+    def encode_items(self, videos: pl.DataFrame) -> pl.DataFrame:
+        """videos 含 video_id 与 duration_ms；编号与 transform 完全相同，保持行序"""
+        joined = self._add_duration_bucket(self._join_videos(videos))
+        return joined.select(self._encode(c) for c in ITEM_SPARSE)
+
     def vocab_len(self, col: str) -> int:
         """拥有独立编号的取值个数"""
         return len(self._vocabs[col])
@@ -146,9 +156,12 @@ class FeaturePipeline:
             expr = default
         return expr.fill_null(0).cast(pl.Int32).alias(f"{col}_idx")
 
-    def _join_static(self, rows: pl.DataFrame) -> pl.DataFrame:
-        out = rows.join(self._videos, on="video_id", how="left", maintain_order="left").with_columns(
+    def _join_videos(self, rows: pl.DataFrame) -> pl.DataFrame:
+        return rows.join(self._videos, on="video_id", how="left", maintain_order="left").with_columns(
             pl.col("author_id").fill_null(_UNKNOWN_AUTHOR), pl.col("cat1", "cat2").fill_null(0))
+
+    def _join_static(self, rows: pl.DataFrame) -> pl.DataFrame:
+        out = self._join_videos(rows)
         if self.use_user_table:
             out = out.join(self._users, on="user_id", how="left", maintain_order="left")
         return out
@@ -159,6 +172,8 @@ class FeaturePipeline:
 
     def _dense_raw(self, rows: pl.DataFrame) -> pl.DataFrame:
         """未标准化的稠密特征。滚动率缺失取先验均值，排名缺失取 0"""
+        if not self._tables:
+            raise DataContractViolation("管线没有加载滚动统计，不能计算特征")
         df = self._join_static(rows.select(INPUT_COLUMNS))
         fills = {}
         for prefix, (keys, targets, _) in _ROLLING.items():
@@ -186,7 +201,8 @@ class FeaturePipeline:
         }, path / "meta.json")
 
     @classmethod
-    def load(cls, path: Path) -> FeaturePipeline:
+    def load(cls, path: Path, tables: bool = True) -> FeaturePipeline:
+        """tables=False 时不读滚动统计（1K 上约 5 GB），只能编码，不能 transform"""
         path = Path(path)
         meta = json.loads((path / "meta.json").read_text(encoding="utf-8"))
         obj = cls(OmegaConf.create(meta["cfg"]))
@@ -194,7 +210,8 @@ class FeaturePipeline:
         obj.scaler = {k: tuple(v) for k, v in meta["scaler"].items()}
         obj._priors, obj._duration_edges = meta["priors"], meta["duration_edges"]
         obj._users, obj._videos = read_parquet(path / "users.parquet"), read_parquet(path / "videos.parquet")
-        obj._tables = {p: read_parquet(path / f"roll_{p}.parquet") for p in _ROLLING}
+        if tables:
+            obj._tables = {p: read_parquet(path / f"roll_{p}.parquet") for p in _ROLLING}
         return obj
 
 

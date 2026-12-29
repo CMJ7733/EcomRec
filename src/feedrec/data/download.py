@@ -16,16 +16,21 @@ from feedrec.utils.logger import get_logger
 
 log = get_logger(__name__)
 
-# 文件名 → (地址, MD5)，取自官方 README
-FILES = {
-    "KuaiRand-Pure.tar.gz": (
-        "https://zenodo.org/records/10439422/files/KuaiRand-Pure.tar.gz",
-        "0820331067a3784d9691136f772b35a7",
-    ),
-    "kuairand_video_categories.csv": (
-        "https://zenodo.org/records/18159199/files/kuairand_video_categories.csv",
-        "8a4c772d3d8f8cf65fa1e1eb896f4177",
-    ),
+_MAIN, _EXTRA = "https://zenodo.org/records/10439422/files", "https://zenodo.org/records/18159199/files"
+# 数据集 → {文件名: (地址, MD5)}，取自官方 README
+_CATEGORIES = {"kuairand_video_categories.csv": (
+    f"{_EXTRA}/kuairand_video_categories.csv", "8a4c772d3d8f8cf65fa1e1eb896f4177")}
+_DATASETS = {
+    "KuaiRand-Pure": {
+        "KuaiRand-Pure.tar.gz": (f"{_MAIN}/KuaiRand-Pure.tar.gz", "0820331067a3784d9691136f772b35a7"),
+        **_CATEGORIES,
+    },
+    "KuaiRand-1K": {
+        "KuaiRand-1K.tar.gz": (f"{_MAIN}/KuaiRand-1K.tar.gz", "6b0b9c8222d67fcd4c676218edca3f1f"),
+        **_CATEGORIES,
+        "kuairand_video_captions.csv": (
+            f"{_EXTRA}/kuairand_video_captions.csv", "9fd4e7587ffd0c8dc289d013858fb229"),
+    },
 }
 _CHUNK = 1 << 20
 
@@ -73,7 +78,13 @@ def extract(tar: Path, dest: Path) -> None:
         t.extractall(dest, members=members, filter="data")
 
 
-def fetch_all(raw_dir: Path, files: dict[str, tuple[str, str]] = FILES) -> None:
+def dataset_files(dataset: str) -> dict[str, tuple[str, str]]:
+    if dataset not in _DATASETS:
+        raise ValueError(f"未知数据集：{dataset}，可选 {list(_DATASETS)}")
+    return _DATASETS[dataset]
+
+
+def fetch_all(raw_dir: Path, files: dict[str, tuple[str, str]]) -> None:
     """下载、校验并解压。全部完成后写标记，重跑时直接跳过"""
     raw_dir = Path(raw_dir)
     marker, want = raw_dir / "done.json", {name: md5 for name, (_, md5) in files.items()}

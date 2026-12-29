@@ -8,7 +8,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 
-from feedrec.data.download import download, extract, fetch_all
+from feedrec.data.download import dataset_files, download, extract, fetch_all
 
 BODY = bytes(range(256)) * 5000
 MD5 = hashlib.md5(BODY).hexdigest()
@@ -99,3 +99,14 @@ def test_fetch_all_skips_everything_when_done(server, tmp_path):
     (raw / "f").write_bytes(b"")  # 若再次校验就会重新下载
     fetch_all(raw, files)
     assert len(server.ranges) == 1
+
+
+def test_dataset_files():
+    f = dataset_files("KuaiRand-1K")
+    assert f["KuaiRand-1K.tar.gz"][1] == "6b0b9c8222d67fcd4c676218edca3f1f"
+    assert f["kuairand_video_captions.csv"][1] == "9fd4e7587ffd0c8dc289d013858fb229"
+    assert "kuairand_video_categories.csv" in f and "KuaiRand-Pure.tar.gz" not in f
+    # Pure 的清单决定 done.json，变了就会重新下载
+    assert set(dataset_files("KuaiRand-Pure")) == {"KuaiRand-Pure.tar.gz", "kuairand_video_categories.csv"}
+    with pytest.raises(ValueError, match="27K"):
+        dataset_files("KuaiRand-27K")

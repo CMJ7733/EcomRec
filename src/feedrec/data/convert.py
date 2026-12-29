@@ -62,11 +62,13 @@ def _load_videos(raw_dir: Path, data_dir: Path) -> pl.DataFrame:
     basic = next(data_dir.glob("video_features_basic_*.csv"))
     videos = pl.read_csv(
         basic, infer_schema=False,
-        columns=["video_id", "author_id", "video_type", "upload_dt", "upload_type", "music_type", "tag"],
+        columns=["video_id", "author_id", "video_type", "upload_dt", "upload_type", "music_type", "tag",
+                 "video_duration"],
     ).select(
         _to_int("video_id"), _to_int("author_id"), "video_type", "upload_type",
         _to_int("music_type"),
         upload_dt=pl.col("upload_dt").str.slice(0, 10).str.to_date("%Y-%m-%d", strict=False),
+        video_duration_ms=_to_int("video_duration"),
         first_tag=pl.col("tag").str.split(",").list.first().cast(pl.Int64, strict=False),
     ).unique("video_id", keep="first", maintain_order=True)
 
@@ -83,9 +85,18 @@ def _load_videos(raw_dir: Path, data_dir: Path) -> pl.DataFrame:
     )
 
 
-def convert_raw(raw_dir: Path, interim_dir: Path) -> dict[str, int]:
+def _load_captions(path: Path, videos: pl.DataFrame) -> pl.DataFrame:
+    """文案与封面文字合为一列；表中没有的视频不补行"""
+    text = pl.concat_str(pl.col("caption", "show_cover_text").fill_null(""), separator=" ").str.strip_chars()
+    return pl.scan_csv(path, infer_schema=False).select(
+        _to_int("final_video_id").alias("video_id"), text=text,
+    ).join(videos.lazy().select("video_id"), on="video_id", how="semi").collect(
+        engine="streaming").unique("video_id", keep="first", maintain_order=True).sort("video_id")
+
+
+def convert_raw(raw_dir: Path, interim_dir: Path, dataset: str = "KuaiRand-Pure") -> dict[str, int]:
     raw_dir, interim_dir = Path(raw_dir), Path(interim_dir)
-    data_dir = raw_dir / "KuaiRand-Pure" / "data"
+    data_dir = raw_dir / dataset / "data"
     logs, stats = _load_log(data_dir)
     users = pl.read_csv(
         next(data_dir.glob("user_features_*.csv")), infer_schema=False,
@@ -93,6 +104,10 @@ def convert_raw(raw_dir: Path, interim_dir: Path) -> dict[str, int]:
     ).select(_to_int(c) for c in schema.USER_COLUMNS).unique("user_id", keep="first", maintain_order=True)
     write_parquet(logs, interim_dir / "log.parquet")
     write_parquet(users, interim_dir / "users.parquet")
-    write_parquet(_load_videos(raw_dir, data_dir), interim_dir / "videos.parquet")
+    videos = _load_videos(raw_dir, data_dir)
+    write_parquet(videos, interim_dir / "videos.parquet")
+    captions = raw_dir / "kuairand_video_captions.csv"
+    if captions.exists():
+        write_parquet(_load_captions(captions, videos), interim_dir / "captions.parquet")
     log.info(f"转换完成：{logs.height:,} 条曝光；清洗计数 {stats}")
     return stats
