@@ -96,3 +96,13 @@ debias:
     ks: [10, 100, 500]                 # 主报 100
     hour: 20
     users_per_chunk: 200
+
+# ---- M4 ----
+
+seq:
+  target: long_view
+  spans: [50, 200, 1000]   # 历史跨度；空历史总是包含在内
+  top_k: 50                # 进入注意力的条数，各组相同
+  feedback_dim: 8
+  gap_dim: 8
+  attention: [32]

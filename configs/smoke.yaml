@@ -43,3 +43,9 @@ debias:
     epochs: 2
   replay:
     ks: [10, 50]
+seq:
+  spans: [5, 20, 60]
+  top_k: 5
+  feedback_dim: 4
+  gap_dim: 4
+  attention: [8]
