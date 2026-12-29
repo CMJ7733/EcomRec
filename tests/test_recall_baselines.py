@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import date
 
 import numpy as np
@@ -117,7 +118,8 @@ def test_test_stage_uses_the_decay_chosen_on_valid(built):
     run_baseline(cfg, corpus, "itemcf", "test")
     assert load_predictions(path, "test").equals(itemcf(corpus, max(cfg.recall.ks), 0.123))
     metrics = load_result(path)["metrics"]
-    assert set(metrics) == {"valid", "test"} and {"recall@5", "recall@20", "ndcg@5", "coverage@20"} <= set(metrics["test"])
+    assert all(re.fullmatch(r"[\w\-. :/]+", name) for name in metrics["test"])  # MLflow 允许的指标名
+    assert set(metrics) == {"valid", "test"} and {"recall_5", "recall_20", "ndcg_5", "coverage_20"} <= set(metrics["test"])
 
 
 def test_run_dirs(built):

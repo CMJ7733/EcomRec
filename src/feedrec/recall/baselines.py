@@ -85,7 +85,7 @@ def itemcf(corpus: Corpus, k: int, decay: float) -> pl.DataFrame:
 
 
 def _choose_decay(cfg: DictConfig, corpus: Corpus, k: int) -> dict:
-    scores = [{"decay": decay, "recall": summarize(itemcf(corpus, k, decay), corpus.truth, corpus.library.height, [k])[f"recall@{k}"]}
+    scores = [{"decay": decay, "recall": summarize(itemcf(corpus, k, decay), corpus.truth, corpus.library.height, [k])[f"recall_{k}"]}
               for decay in cfg.recall.itemcf_decays]
     return {"decay": max(scores, key=lambda s: s["recall"])["decay"], "scores": scores}
 

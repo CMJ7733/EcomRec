@@ -42,7 +42,7 @@ def recall_ceiling(truth: pl.DataFrame, k: int) -> float:
 
 
 def summarize(recs: pl.DataFrame, truth: pl.DataFrame, n_items: int, ks: list[int]) -> dict[str, float]:
-    """写入 result.json 的汇总指标。NDCG 用最小的 k，覆盖率用最大的 k"""
+    """写入 result.json 与 MLflow 的汇总指标（MLflow 的指标名不允许 @）。NDCG 用最小的 k，覆盖率用最大的 k"""
     hits, lo, hi = hit_table(recs, truth), min(ks), max(ks)
-    return {**{f"recall@{k}": float(recall_table(hits, k)["auc"].mean()) for k in ks},
-            f"ndcg@{lo}": float(ndcg_table(hits, lo)["auc"].mean()), f"coverage@{hi}": coverage(recs, n_items, hi)}
+    return {**{f"recall_{k}": float(recall_table(hits, k)["auc"].mean()) for k in ks},
+            f"ndcg_{lo}": float(ndcg_table(hits, lo)["auc"].mean()), f"coverage_{hi}": coverage(recs, n_items, hi)}

@@ -9,6 +9,7 @@ from omegaconf import DictConfig
 from feedrec.config import digest
 from feedrec.features.sequence import seq_build_id
 from feedrec.features.store import load_manifest
+from feedrec.features.text import text_id
 
 
 class SeqVariant(NamedTuple):
@@ -46,7 +47,14 @@ def _recall_params(cfg: DictConfig, model: str) -> object:
         return r.popular_days
     if model == "itemcf":
         return r.itemcf_decays
-    raise ValueError(f"未知召回模型：{model}")
+    if model not in TWO_TOWERS:
+        raise ValueError(f"未知召回模型：{model}")
+    params: dict[str, object] = {k: v for k, v in r.two_tower.items() if k != "hard_weight"}
+    if model == "tt_hard":
+        params["hard_weight"] = r.two_tower.hard_weight
+    if model == "tt_text":
+        params["text"] = text_id(cfg)
+    return params
 
 
 def recall_run_dir(cfg: DictConfig, model: str, seed: int) -> Path:

@@ -51,6 +51,14 @@ seq:
   attention: [8]
 recall:
   ks: [5, 20]
+  two_tower:
+    dim: 16
+    embedding_dim: 8
+    hidden: [16]
+    history: 5
+    n_uniform: 64
+    batch_size: 256
+    epochs: 2
 text:
   model: hash              # 不联网的哈希编码，只供测试与冒烟
   dim: 8

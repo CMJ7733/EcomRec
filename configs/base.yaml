@@ -113,6 +113,19 @@ recall:
   itemcf_decays: [0.7, 0.85, 1.0]     # 每过一天的权重，在验证集上选
   heat_edges: [1, 5, 20]              # 查询日之前的曝光次数：0 / 1–4 / 5–19 / ≥20
   fresh_edges: [2, 8, 31]             # 上传天数：0–1 / 2–7 / 8–30 / ≥31
+  two_tower:
+    dim: 64
+    embedding_dim: 32
+    hidden: [128]
+    history: 50                       # 用户塔对最近多少条长播取平均
+    temperature: 0.05
+    n_uniform: 4096
+    hard_weight: 1.0                  # 只用于 tt_hard
+    lr: 0.001
+    weight_decay: 0.00001
+    batch_size: 4096
+    epochs: 15
+    patience: 3
 
 text:                      # 视频文案向量，只用于双塔的 tt_text
   model: BAAI/bge-small-zh-v1.5
