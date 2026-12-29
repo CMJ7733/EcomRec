@@ -1,113 +1,41 @@
-"""召回评估指标：HR@K, Recall@K, NDCG@K, Coverage, Diversity"""
+"""全库召回指标。每个（用户，天）为一次查询。
+
+各查询的指标存成与 user_day_auc 相同的表（user_id, date, auc, n），auc 为指标值、n 恒为 1，
+因此可以直接使用 bootstrap_gauc、bootstrap_diff 与 seed_diffs。
+"""
 from __future__ import annotations
 
-import numpy as np
+import polars as pl
 
-from feedrec.utils.logger import get_logger
-
-log = get_logger(__name__)
+_QUERY = ["user_id", "date"]
 
 
-def hit_rate_at_k(
-    recommendations: dict[str, list[str]],
-    ground_truth: dict[str, list[str]],
-    k: int,
-) -> float:
-    """HR@K：有命中的用户比例（至少有 1 个推荐命中真实交互）"""
-    hits = 0
-    total = 0
-    for user_id, truth in ground_truth.items():
-        if user_id not in recommendations:
-            continue
-        recs = recommendations[user_id][:k]
-        truth_set = set(truth)
-        if any(r in truth_set for r in recs):
-            hits += 1
-        total += 1
-    return hits / total if total > 0 else 0.0
+def hit_table(recs: pl.DataFrame, truth: pl.DataFrame) -> pl.DataFrame:
+    """truth 加上推荐名次 rank（从 1 开始），未命中为空"""
+    return truth.join(recs.select(*_QUERY, "item", "rank"), on=[*_QUERY, "item"], how="left", maintain_order="left")
 
 
-def recall_at_k(
-    recommendations: dict[str, list[str]],
-    ground_truth: dict[str, list[str]],
-    k: int,
-) -> float:
-    """Recall@K：所有用户的平均召回率"""
-    recalls = []
-    for user_id, truth in ground_truth.items():
-        if user_id not in recommendations:
-            continue
-        recs = set(recommendations[user_id][:k])
-        truth_set = set(truth)
-        if len(truth_set) == 0:
-            continue
-        recalls.append(len(recs & truth_set) / len(truth_set))
-    return float(np.mean(recalls)) if recalls else 0.0
+def _per_query(hits: pl.DataFrame, value: pl.Expr) -> pl.DataFrame:
+    return hits.group_by(_QUERY).agg(auc=value.cast(pl.Float64), n=pl.lit(1, dtype=pl.Int64)).sort(_QUERY)
 
 
-def ndcg_at_k(
-    recommendations: dict[str, list[str]],
-    ground_truth: dict[str, list[str]],
-    k: int,
-) -> float:
-    """NDCG@K：归一化折损累积增益（考虑命中位置）"""
-    ndcgs = []
-    for user_id, truth in ground_truth.items():
-        if user_id not in recommendations:
-            continue
-        recs = recommendations[user_id][:k]
-        truth_set = set(truth)
-        # DCG
-        dcg = sum(
-            1.0 / np.log2(rank + 2)
-            for rank, item in enumerate(recs)
-            if item in truth_set
-        )
-        # IDCG（理想情况下命中数 = min(|truth|, k)）
-        ideal_hits = min(len(truth_set), k)
-        idcg = sum(1.0 / np.log2(rank + 2) for rank in range(ideal_hits))
-        ndcgs.append(dcg / idcg if idcg > 0 else 0.0)
-    return float(np.mean(ndcgs)) if ndcgs else 0.0
+def recall_table(hits: pl.DataFrame, k: int) -> pl.DataFrame:
+    return _per_query(hits, (pl.col("rank") <= k).fill_null(False).mean())
 
 
-def coverage(
-    recommendations: dict[str, list[str]],
-    all_items: set[str],
-    k: int,
-) -> float:
-    """目录覆盖率：被推荐过的商品占全量商品的比例"""
-    recommended = set()
-    for recs in recommendations.values():
-        recommended.update(recs[:k])
-    return len(recommended) / len(all_items) if all_items else 0.0
+def ndcg_table(hits: pl.DataFrame, k: int) -> pl.DataFrame:
+    """理想情况为前 min(真实数, k) 位全部命中"""
+    dcg = (1 / (pl.col("rank") + 1).log(2)).filter(pl.col("rank") <= k).sum()
+    ideal = (1 / (pl.int_range(pl.len()) + 2).log(2)).head(k).sum()
+    return _per_query(hits, dcg / ideal)
 
 
-# Alias for backward compatibility
-def coverage_at_k(
-    recommendations: dict[str, list[str]],
-    all_items: set[str],
-    k: int,
-) -> float:
-    """Coverage@K（coverage 的别名，保持向后兼容）"""
-    return coverage(recommendations, all_items, k)
+def coverage(recs: pl.DataFrame, n_items: int, k: int) -> float:
+    """推荐过的不同视频占视频库的比例"""
+    return recs.filter(pl.col("rank") <= k)["item"].n_unique() / n_items
 
 
-def evaluate_recall(
-    recommendations: dict[str, list[str]],
-    ground_truth: dict[str, list[str]],
-    all_items: set[str],
-    k_list: list[int] = (10, 50, 100),
-) -> dict[str, float]:
-    """
-    批量计算多个 K 值下的所有召回指标。
-
-    Returns:
-        dict，key 格式如 "HR@10", "Recall@50", "NDCG@10", "Coverage@50"
-    """
-    results = {}
-    for k in k_list:
-        results[f"HR@{k}"] = hit_rate_at_k(recommendations, ground_truth, k)
-        results[f"Recall@{k}"] = recall_at_k(recommendations, ground_truth, k)
-        results[f"NDCG@{k}"] = ndcg_at_k(recommendations, ground_truth, k)
-    results[f"Coverage@{max(k_list)}"] = coverage(recommendations, all_items, max(k_list))
-    return results
+def recall_ceiling(truth: pl.DataFrame, k: int) -> float:
+    """一天的真实长播可能多于 k 个，此时 Recall@k 到不了 1"""
+    n = truth.group_by(_QUERY).len("n")["n"]
+    return float((n.clip(upper_bound=k) / n).mean())

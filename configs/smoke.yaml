@@ -49,3 +49,5 @@ seq:
   feedback_dim: 4
   gap_dim: 4
   attention: [8]
+recall:
+  ks: [5, 20]

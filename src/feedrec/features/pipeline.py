@@ -135,6 +135,10 @@ class FeaturePipeline:
         joined = self._add_duration_bucket(self._join_videos(videos))
         return joined.select(self._encode(c) for c in ITEM_SPARSE)
 
+    def upload_dates(self) -> pl.DataFrame:
+        """video_id, upload_dt。不是特征，只用来判断视频在某天是否已经存在"""
+        return self._videos.select("video_id", "upload_dt")
+
     def vocab_len(self, col: str) -> int:
         """拥有独立编号的取值个数"""
         return len(self._vocabs[col])

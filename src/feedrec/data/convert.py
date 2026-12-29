@@ -62,13 +62,11 @@ def _load_videos(raw_dir: Path, data_dir: Path) -> pl.DataFrame:
     basic = next(data_dir.glob("video_features_basic_*.csv"))
     videos = pl.read_csv(
         basic, infer_schema=False,
-        columns=["video_id", "author_id", "video_type", "upload_dt", "upload_type", "music_type", "tag",
-                 "video_duration"],
+        columns=["video_id", "author_id", "video_type", "upload_dt", "upload_type", "music_type", "tag"],
     ).select(
         _to_int("video_id"), _to_int("author_id"), "video_type", "upload_type",
         _to_int("music_type"),
         upload_dt=pl.col("upload_dt").str.slice(0, 10).str.to_date("%Y-%m-%d", strict=False),
-        video_duration_ms=_to_int("video_duration"),
         first_tag=pl.col("tag").str.split(",").list.first().cast(pl.Int64, strict=False),
     ).unique("video_id", keep="first", maintain_order=True)
 

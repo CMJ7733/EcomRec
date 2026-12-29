@@ -106,3 +106,10 @@ seq:
   feedback_dim: 8
   gap_dim: 8
   attention: [32]
+
+recall:
+  ks: [50, 200]                       # 主报最后一个；NDCG 用第一个
+  popular_days: 3
+  itemcf_decays: [0.7, 0.85, 1.0]     # 每过一天的权重，在验证集上选
+  heat_edges: [1, 5, 20]              # 查询日之前的曝光次数：0 / 1–4 / 5–19 / ≥20
+  fresh_edges: [2, 8, 31]             # 上传天数：0–1 / 2–7 / 8–30 / ≥31

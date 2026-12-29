@@ -105,13 +105,6 @@ def test_reads_the_named_dataset(tmp_path):
     assert (tmp_path / "out/log.parquet").exists()
 
 
-def test_video_duration_is_kept(interim_dir):
-    videos = pl.read_parquet(interim_dir / "videos.parquet").select("video_id", "video_duration_ms")
-    log = pl.read_parquet(interim_dir / "log.parquet").select("video_id", "duration_ms").unique()
-    joined = log.join(videos, on="video_id")
-    assert joined.height == log.height and joined["duration_ms"].equals(joined["video_duration_ms"], check_names=False)
-
-
 def test_captions_survive_newlines_and_missing_rows(interim_dir):
     c = pl.read_parquet(interim_dir / "captions.parquet")
     assert c.columns == ["video_id", "text"]
