@@ -63,7 +63,8 @@ def sampled_logits(
 ) -> torch.Tensor:
     """（B，B+M）的 logits，第 i 行的正样本在第 i 列；该用户的其他已知正例被屏蔽"""
     diagonal = torch.eye(*known.shape, dtype=torch.bool, device=known.device)
-    logits = (u @ v.T).float() / tau - log_q
+    with torch.autocast(u.device.type, enabled=False):  # 除以温度会放大半精度的舍入误差
+        logits = u.float() @ v.float().T / tau - log_q
     return logits.masked_fill(known & ~diagonal, -torch.inf)
 
 
@@ -140,8 +141,8 @@ class TwoTower(nn.Module):
         logits = sampled_logits(u, v, known, self.log_q[cand], self.tau)
         loss = F.cross_entropy(logits, torch.arange(user.numel(), device=user.device), reduction="none")
         if self.hard_weight:
-            s_hard = (u * self.encode_item(hard.clamp(min=0))).sum(1).float()
-            s_pos = (u * v[:user.numel()]).sum(1).float()
+            s_hard = (u.float() * self.encode_item(hard.clamp(min=0)).float()).sum(1)
+            s_pos = (u.float() * v[:user.numel()].float()).sum(1)
             loss = loss + self.hard_weight * F.softplus((s_hard - s_pos) / self.tau) * (hard >= 0)
         return loss
 
@@ -202,7 +203,7 @@ class RecallData:
 
     def _user_rows(self, positives: pl.DataFrame, rows: pl.DataFrame) -> np.ndarray:
         """rows 含 user_id 与 date → 用户编号、历史起点、历史终点（截止到前一天）"""
-        ptr = pointers(positives, rows.with_columns(time_ms=pl.lit(positives["time_ms"].min())))
+        ptr = pointers(positives.with_columns(known_ms="time_ms"), rows.with_columns(time_ms=pl.lit(positives["time_ms"].min())))
         return np.stack([self._user_index(rows["user_id"].to_numpy()), ptr["seq_start"].to_numpy(), ptr["seq_end"].to_numpy()], 1)
 
     def query_rows(self, corpus: Corpus | None = None) -> torch.Tensor:
@@ -274,23 +275,29 @@ def valid_recall(net: TwoTower, data: RecallData, k: int) -> float:
     return float(recall_table(hit_table(recs, data.corpus.truth), k)["auc"].mean())
 
 
+_VECTOR_FILES = ("query_vec.npy", "item_vec.npy")
+
+
 def _save_vectors(path: Path, queries: torch.Tensor, items: torch.Tensor) -> None:
     """供 14_ann.py 使用，该脚本不能导入 torch"""
-    for name, vec in (("query_vec", queries), ("item_vec", items)):
+    for name, vec in zip(_VECTOR_FILES, (queries, items)):
         def write(tmp: Path, vec: torch.Tensor = vec) -> None:
             with open(tmp, "wb") as f:
                 np.save(f, vec.cpu().numpy().astype(np.float16))
 
-        atomic_write(path / f"{name}.npy", write)
+        atomic_write(path / name, write)
 
 
 def run_two_tower(data: RecallData, model: str, seed: int, stage: str) -> None:
     """stage 为 valid 或 test，须与 data 的评估切分相同"""
     cfg, c = data.cfg, data.cfg.recall.two_tower
     path, k = recall_run_dir(cfg, model, seed), max(cfg.recall.ks)
-    # 模型文件丢失（例如 Drive 未同步完）且还没测试过，需要重训
-    usable = (path / NET_FILE).exists() or is_done(path, "test")
-    if is_done(path, stage) and (stage == "test" or usable):
+    keep_vectors = stage == "test" and model == "tt" and seed == cfg.seeds[0]
+    if stage == "valid":  # 模型文件丢失（例如 Drive 未同步完）且还没测试过，需要重训
+        usable = (path / NET_FILE).exists() or is_done(path, "test")
+    else:
+        usable = not keep_vectors or all((path / f).exists() for f in _VECTOR_FILES)
+    if is_done(path, stage) and usable:
         log.info(f"已完成，跳过：{path.name} {stage}")
         return
     path.mkdir(parents=True, exist_ok=True)
@@ -309,7 +316,7 @@ def run_two_tower(data: RecallData, model: str, seed: int, stage: str) -> None:
         net.load_state_dict(torch.load(path / NET_FILE, map_location="cpu", weights_only=True))
         net.to(pick_device())
     queries, items = encode(net, data)
-    if stage == "test" and model == "tt" and seed == cfg.seeds[0]:
+    if keep_vectors:
         _save_vectors(path, queries, items)
     write_recs(cfg, data.corpus, model, seed, stage, recommend(queries, items, data.corpus, k))
     shutil.rmtree(path / "ckpt", ignore_errors=True)  # 结果写完才删，在此之前断开可从检查点恢复

@@ -247,3 +247,26 @@ def test_params_of_one_variant_do_not_rename_others(built, monkeypatch):
     assert changed("recall.two_tower.hard_weight=2") == {"tt_hard"}
     assert changed("text.dim=4") == {"tt_text"}
     assert changed("recall.two_tower.dim=8") == {"tt", "tt_text", "tt_hard"}
+
+
+def test_logits_keep_full_precision_under_autocast():
+    """温度会把半精度的舍入误差放大 20 倍"""
+    u = torch.nn.functional.normalize(torch.randn(64, 64), dim=1)
+    v = torch.nn.functional.normalize(u.repeat(4, 1) + 0.05 * torch.randn(256, 64), dim=1)
+    known = torch.zeros(64, 256, dtype=torch.bool)
+    want = sampled_logits(u, v, known, torch.zeros(256), 0.05)
+    with torch.autocast("cpu", dtype=torch.bfloat16):
+        got = sampled_logits(u, v, known, torch.zeros(256), 0.05)
+    assert torch.equal(got, want)
+
+
+def test_lost_vectors_are_rebuilt_by_the_test_stage(built):
+    built.seeds = [42]
+    run_two_tower(RecallData(built, _pipe(built), "valid"), "tt", 42, "valid")
+    data = RecallData(built, _pipe(built), "test")
+    run_two_tower(data, "tt", 42, "test")
+    path = recall_run_dir(built, "tt", 42)
+    before, recs = np.load(path / "item_vec.npy"), load_predictions(path, "test")
+    (path / "item_vec.npy").unlink()
+    run_two_tower(data, "tt", 42, "test")
+    assert np.allclose(np.load(path / "item_vec.npy"), before, atol=1e-3) and load_predictions(path, "test").equals(recs)

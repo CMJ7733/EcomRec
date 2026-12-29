@@ -32,13 +32,33 @@ def std(tables):
 def test_pointers_by_hand():
     """第 1 天 3 条；第 2 天先有同一毫秒的 2 条，再有 1 条更晚的。另一个用户排在前面"""
     events = pl.DataFrame({"user_id": [1, 2, 2, 2, 2, 2, 2], "day": [9, 1, 1, 1, 2, 2, 2],
-                           "time_ms": [900, 10, 11, 12, 20, 20, 25]})
+                           "time_ms": [900, 10, 11, 12, 20, 20, 25],
+                           "known_ms": [900, 10, 11, 12, 20, 20, 25]})
     rows = pl.DataFrame({"user_id": [2, 2, 2, 3], "date": [date(1970, 1, 3)] * 4, "time_ms": [20, 20, 25, 25]})
     got = pointers(events, rows)
     assert got["seq_start"].to_list() == [1, 1, 1, 0]
     assert got["seq_end"].to_list() == [4, 4, 4, 0]
     assert got["seq_end_rt"].to_list() == [4, 4, 6, 0]  # 同一毫秒的两条互相看不到；没出现过的用户为空区间
     assert got["seq_time"].to_list() == [20, 20, 25, 25]
+
+
+def test_realtime_history_hides_unfinished_feedback():
+    """A 在 100 毫秒曝光、播放到 400；B、C 在它播完之前曝光。A 播完前结果未知，它之后的事件也一并不可见"""
+    events = pl.DataFrame({"user_id": 1, "day": [1, 2, 2, 2], "time_ms": [10, 100, 110, 300], "known_ms": [10, 400, 400, 400]})
+    rows = pl.DataFrame({"user_id": 1, "date": date(1970, 1, 3), "time_ms": [110, 300, 400, 401]})
+    assert pointers(events, rows)["seq_end_rt"].to_list() == [1, 1, 1, 4]
+
+
+def test_realtime_history_always_covers_earlier_days():
+    """前一天异常长的播放不应让实时组看到的比前一天截止的还少"""
+    events = pl.DataFrame({"user_id": 1, "day": [1, 1], "time_ms": [10, 20], "known_ms": [9999, 9999]})
+    got = pointers(events, pl.DataFrame({"user_id": [1], "date": [date(1970, 1, 3)], "time_ms": [50]}))
+    assert got["seq_end"].to_list() == got["seq_end_rt"].to_list() == [2]
+
+
+def test_known_time_is_the_latest_finish_so_far(pipe, std):
+    rows = pl.concat([std[:1]] * 3).with_columns(time_ms=pl.Series([0, 10, 20]), play_time_ms=pl.Series([15, 0, 30]))
+    assert event_table(rows, pipe)["known_ms"].to_list() == [15, 15, 50]
 
 
 def test_feedback_priority(pipe, std):

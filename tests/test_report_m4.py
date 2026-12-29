@@ -208,7 +208,7 @@ def test_boundary_choices_are_flagged(m4, report):
 def test_report_has_no_nan_or_none(report, tmp_path):
     md = render_m4(report)
     assert "nan" not in md and "None" not in md
-    for text in ("结论", "长度曲线", "活跃度", "实时", "按热度", "按上传天数", "消融", "HNSW", "1,000 个用户"):
+    for text in ("结论", "长度曲线", "活跃度", "实时", "按热度", "按上传天数", "消融", "HNSW", "1,000 个用户", "没有记录点击的时刻"):
         assert text in md, text
     json.dumps(report)
     plot_spans(report, tmp_path / "x.png")

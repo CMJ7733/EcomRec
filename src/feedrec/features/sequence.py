@@ -1,7 +1,7 @@
 """行为序列：全部普通流量存成一张事件表，每条样本只记它的历史在表中的起止行号。
 
 单独存放在特征目录的 seq/ 下，不改动主特征。历史为左闭右开区间：
-seq_start–seq_end 截止到前一天，seq_start–seq_end_rt 截止到当前曝光之前（含当天）。不导入 torch。
+seq_start–seq_end 截止到前一天；seq_start–seq_end_rt 另含当天在当前曝光之前已播完的部分。不导入 torch。
 """
 from __future__ import annotations
 
@@ -38,13 +38,14 @@ def _day(col: str = "date") -> pl.Expr:
 
 
 def event_table(standard: pl.DataFrame, pipe: FeaturePipeline) -> pl.DataFrame:
-    """standard 为带标签的普通流量。long_view 只供打乱检验用，模型不读"""
+    """standard 为带标签的普通流量。known_ms 为该用户到这条为止的反馈全部产生的时刻；long_view 只供打乱检验用"""
     rows = standard.sort(_ORDER, maintain_order=True)
     feedback = (
         pl.when(pl.col("is_like") == 1).then(5).when(pl.col("long_view") == 1).then(4)
         .when(pl.col("is_skip") == 1).then(3).when(pl.col("is_click") == 1).then(2).otherwise(1))
     ids = pipe.encode_items(rows.select("video_id", "duration_ms")).select("video_id_idx", "author_id_idx", "cat1_idx")
-    return rows.select("user_id", day=_day(), time_ms="time_ms", feedback=feedback.cast(pl.Int8),
+    known = (pl.col("time_ms") + pl.col("play_time_ms")).cum_max().over("user_id")
+    return rows.select("user_id", day=_day(), time_ms="time_ms", known_ms=known, feedback=feedback.cast(pl.Int8),
                        long_view=pl.col("long_view").cast(pl.Int8)).hstack(ids)
 
 
@@ -57,17 +58,19 @@ def pointers(events: pl.DataFrame, rows: pl.DataFrame) -> pl.DataFrame:
     known = users[np.minimum(user, users.size - 1)] == user_id
 
     t0 = min(events["time_ms"].min(), rows["time_ms"].min())
-    span = max(events["time_ms"].max(), rows["time_ms"].max()) - t0 + 1
+    span = max(events["known_ms"].max(), rows["time_ms"].max()) - t0 + 1
 
     def first_not_before(ev: np.ndarray, at: np.ndarray, width: int) -> np.ndarray:
         """同一用户中第一条取值不小于 at 的事件行号"""
         return np.where(known, np.searchsorted(ev_user * width + ev, user * width + at), 0)
 
-    day, time = events["day"].to_numpy(), events["time_ms"].to_numpy() - t0
+    day, known_at = events["day"].to_numpy(), events["known_ms"].to_numpy() - t0
+    end = first_not_before(day, rows.select(_day())["date"].to_numpy(), _DAY_SPAN)
+    finished = first_not_before(known_at, rows["time_ms"].to_numpy() - t0, int(span))
     return pl.DataFrame({
         "seq_start": first_not_before(day, np.zeros_like(user), _DAY_SPAN),
-        "seq_end": first_not_before(day, rows.select(_day())["date"].to_numpy(), _DAY_SPAN),
-        "seq_end_rt": first_not_before(time, rows["time_ms"].to_numpy() - t0, int(span)),
+        "seq_end": end,
+        "seq_end_rt": np.maximum(end, finished),  # 前一天异常长的播放不应挡住整段历史
         "seq_time": rows["time_ms"],
     }, schema=dict.fromkeys(("seq_start", "seq_end", "seq_end_rt", "seq_time"), pl.Int64))
 
@@ -75,13 +78,13 @@ def pointers(events: pl.DataFrame, rows: pl.DataFrame) -> pl.DataFrame:
 def check_cutoff(events: pl.DataFrame, ptr: pl.DataFrame, rows: pl.DataFrame, n: int = 500) -> None:
     """抽样核对：区间内全部是该用户截止点之前的事件，且一条不漏"""
     at = np.random.default_rng(0).choice(rows.height, min(n, rows.height), replace=False)
-    user, day, time = (events[c].to_numpy() for c in ("user_id", "day", "time_ms"))
+    user, day, known = (events[c].to_numpy() for c in ("user_id", "day", "known_ms"))
     picked = rows[at].select("user_id", "time_ms", day=_day()).hstack(ptr[at].drop("seq_time"))
     for r in picked.iter_rows(named=True):
         lo, hi = np.searchsorted(user, [r["user_id"], r["user_id"] + 1])
         want = {"seq_start": lo if hi > lo else 0,
                 "seq_end": lo + int((day[lo:hi] < r["day"]).sum()) if hi > lo else 0,
-                "seq_end_rt": lo + int((time[lo:hi] < r["time_ms"]).sum()) if hi > lo else 0}
+                "seq_end_rt": lo + int(((known[lo:hi] < r["time_ms"]) | (day[lo:hi] < r["day"])).sum()) if hi > lo else 0}
         if any(r[k] != v for k, v in want.items()):
             raise DataContractViolation(f"序列截止点有误：{r}，应为 {want}")
 
