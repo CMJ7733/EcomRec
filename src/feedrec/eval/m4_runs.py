@@ -1,0 +1,30 @@
+"""M4 各组的定义与运行目录。不导入 torch，训练和报告共用"""
+from __future__ import annotations
+
+from pathlib import Path
+from typing import NamedTuple
+
+from omegaconf import DictConfig
+
+from feedrec.config import digest
+from feedrec.features.sequence import seq_build_id
+from feedrec.features.store import load_manifest
+
+
+class SeqVariant(NamedTuple):
+    name: str
+    span: int       # 在最近多少条历史中检索，0 为空历史
+    realtime: bool  # 历史是否包含当天
+
+
+def seq_variants(cfg: DictConfig) -> list[SeqVariant]:
+    spans = sorted(cfg.seq.spans)
+    return [*(SeqVariant(f"seq{n}", n, False) for n in (0, *spans)), SeqVariant(f"seq{spans[0]}_rt", spans[0], True)]
+
+
+def seq_run_dir(cfg: DictConfig, variant: SeqVariant, seed: int) -> Path:
+    """哈希只含影响该组的内容：增减 spans 不会作废其他长度"""
+    shared = {k: v for k, v in cfg.seq.items() if k != "spans"}
+    key = digest({"features": load_manifest(cfg)["build_id"], "seq": seq_build_id(cfg), "net": cfg.net,
+                  "single": cfg.single, "shared": shared, "span": variant.span, "realtime": variant.realtime})
+    return Path(cfg.work_dir) / "runs" / f"{variant.name}-{cfg.seq.target}-s{seed}-{key}"
