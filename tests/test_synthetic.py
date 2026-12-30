@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+
 import polars as pl
 
 DATA = "KuaiRand-Pure/data"
@@ -29,3 +31,13 @@ def test_synthetic_edge_cases(raw_dir):
     assert len(late) >= 5
     unclicked = std.filter((pl.col("tab") == 0) & (pl.col("is_click") == 0))
     assert unclicked["play_time_ms"].max() == 0
+
+
+def test_existing_files_are_unchanged(raw_dir):
+    """新增文案表时不得消耗随机数，否则所有依赖合成数据的断言都要重算"""
+    files = [*(raw_dir / DATA).glob("log_*.csv"), raw_dir / "kuairand_video_categories.csv"]
+    assert {p.name: hashlib.md5(p.read_bytes()).hexdigest() for p in files} == {
+        "log_random_4_22_to_5_08_pure.csv": "5fa0910bf0b5ab6450d15c03d05c7cb8",
+        "log_standard_4_08_to_4_21_pure.csv": "29b8eb57f69008a2d2a4b062f1e1ef8c",
+        "log_standard_4_22_to_5_08_pure.csv": "38db22addedd7ab89a729377a084fe2e",
+        "kuairand_video_categories.csv": "8342f6ab72653af01f0354be77303662"}

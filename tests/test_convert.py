@@ -8,6 +8,7 @@ import pytest
 
 from feedrec.data import schema
 from feedrec.data.convert import convert_raw
+from feedrec.data.synthetic import make_synthetic
 
 
 def test_convert_cleans(raw_dir, tmp_path):
@@ -95,3 +96,28 @@ def test_output_does_not_depend_on_raw_row_order(raw_dir, tmp_path):
         convert_raw(raw, tmp_path / str(i))
         out.append((tmp_path / str(i) / "log.parquet").read_bytes())
     assert out[0] == out[1]
+
+
+def test_reads_the_named_dataset(tmp_path):
+    make_synthetic(tmp_path / "raw", dataset="KuaiRand-1K")
+    assert (tmp_path / "raw/KuaiRand-1K/data/log_random_4_22_to_5_08_1k.csv").exists()
+    convert_raw(tmp_path / "raw", tmp_path / "out", "KuaiRand-1K")
+    assert (tmp_path / "out/log.parquet").exists()
+
+
+def test_captions_survive_newlines_and_missing_rows(interim_dir):
+    c = pl.read_parquet(interim_dir / "captions.parquet")
+    assert c.columns == ["video_id", "text"]
+    assert c["text"].null_count() == 0 and c["video_id"].is_unique().all()
+    assert set(range(300)) - set(c["video_id"]) == set(range(5))  # 前 5 个视频没有文案行
+    text = dict(c.iter_rows())
+    assert text[7] == ""  # 文案与封面文字都为空
+    assert text[8] == '第一行\n第二行,带逗号和"引号" 😀 封面8'
+
+
+def test_captions_are_optional(raw_dir, tmp_path):
+    raw = tmp_path / "raw"
+    shutil.copytree(raw_dir, raw)
+    (raw / "kuairand_video_captions.csv").unlink()
+    convert_raw(raw, tmp_path / "out")
+    assert not (tmp_path / "out/captions.parquet").exists()

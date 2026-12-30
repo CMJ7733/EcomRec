@@ -19,6 +19,7 @@ dependencies = [
     "omegaconf>=2.3,<3",
     "mlflow>=2.16",
     "matplotlib>=3.8",
+    "faiss-cpu>=1.9,<2",
     "tqdm>=4.66",
     "rich>=13.9",
     "requests>=2.31",
@@ -26,6 +27,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8.3", "ruff>=0.7"]
+text = ["sentence-transformers>=3"]   # 只有编码真实文案时需要
 
 [tool.setuptools.packages.find]
 where = ["src"]

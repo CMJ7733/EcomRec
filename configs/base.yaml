@@ -1,9 +1,12 @@
 # 公共配置；profile 配置（pure / smoke）覆盖同名项
+dataset: KuaiRand-Pure
 work_dir: work
+raw_dir: null             # 原始 CSV 的目录，空表示 work_dir/raw；1K 太大，Colab 上放本地磁盘
 report_dir: reports
 local_cache: null          # Colab 上设为本地磁盘路径，训练前把特征从 Drive 复制过来
 seeds: [42, 2026, 7733]
 n_boot: 1000
+audit_m4: false           # 审计时追加历史长度、冷视频占比等 M4 所需的计数
 
 # 闭区间日期
 split:
@@ -93,3 +96,48 @@ debias:
     ks: [10, 100, 500]                 # 主报 100
     hour: 20
     users_per_chunk: 200
+
+# ---- M4 ----
+
+seq:
+  target: long_view
+  spans: [50, 200, 1000]   # 历史跨度；空历史总是包含在内
+  top_k: 50                # 进入注意力的条数，各组相同
+  feedback_dim: 8
+  gap_dim: 8
+  attention: [32]
+
+recall:
+  ks: [50, 200]                       # 主报最后一个；NDCG 用第一个
+  popular_days: 3
+  itemcf_decays: [0.7, 0.85, 1.0]     # 每过一天的权重，在验证集上选
+  heat_edges: [1, 5, 20]              # 查询日之前的曝光次数：0 / 1–4 / 5–19 / ≥20
+  fresh_edges: [2, 8, 31]             # 上传天数：0–1 / 2–7 / 8–30 / ≥31
+  two_tower:
+    dim: 64
+    embedding_dim: 32
+    hidden: [128]
+    history: 50                       # 用户塔对最近多少条长播取平均
+    temperature: 0.05
+    n_uniform: 4096
+    logq: 0.5                         # logQ 纠偏强度，1 为完整纠偏；在 1K 验证集上选定
+    hard_weight: 1.0                  # 只用于 tt_hard
+    lr: 0.001
+    weight_decay: 0.00001
+    batch_size: 4096
+    epochs: 15
+    patience: 3
+  ann:
+    m: 32
+    ef_construction: 100
+    ef_search: [200, 400, 800]        # 不小于最大的 K
+    n_latency: 1000
+
+text:                      # 视频文案向量，只用于双塔的 tt_text
+  model: BAAI/bge-small-zh-v1.5
+  revision: 7999e1d3359715c523056ef9478215996d62a620
+  dim: 64
+  max_length: 128
+  batch_size: 512
+  chunk: 100000
+  pca_sample: 200000

@@ -12,7 +12,7 @@ from feedrec.utils.io import write_json
 def main() -> None:
     cfg, _ = parse_cli(sys.argv[1:])
     work = Path(cfg.work_dir)
-    stats = convert_raw(work / "raw", work / "interim")
+    stats = convert_raw(Path(cfg.raw_dir or work / "raw"), work / "interim", cfg.dataset)
     write_json(stats, work / "interim" / "clean_stats.json")
 
 

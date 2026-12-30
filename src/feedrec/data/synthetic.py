@@ -1,4 +1,4 @@
-"""生成与 KuaiRand-Pure 同布局的合成 CSV，供测试和冒烟使用"""
+"""生成与 KuaiRand 同布局的合成 CSV，供测试和冒烟使用"""
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta, timezone
@@ -62,9 +62,11 @@ def _make_log(rng, n_users, n_videos, days, per_day, duration, is_rand) -> pl.Da
     }).sort("time_ms")
 
 
-def make_synthetic(raw_dir: Path, n_users: int = 200, n_videos: int = 300, seed: int = 0) -> None:
+def make_synthetic(raw_dir: Path, n_users: int = 200, n_videos: int = 300, seed: int = 0,
+                   dataset: str = "KuaiRand-Pure") -> None:
     rng = np.random.default_rng(seed)
-    out = Path(raw_dir) / "KuaiRand-Pure" / "data"
+    out = Path(raw_dir) / dataset / "data"
+    suffix = dataset.split("-")[1].lower()
     out.mkdir(parents=True, exist_ok=True)
     duration = rng.integers(4000, 60000, n_videos)
 
@@ -74,9 +76,9 @@ def make_synthetic(raw_dir: Path, n_users: int = 200, n_videos: int = 300, seed:
     bad = first[100:103].with_columns(duration_ms=pl.lit(0, dtype=pl.Int64),
                                       time_ms=pl.col("time_ms") + 1)
     first = pl.concat([first, first[:5], bad])  # 5 条重复，3 条时长为 0
-    first.write_csv(out / "log_standard_4_08_to_4_21_pure.csv")
-    second.write_csv(out / "log_standard_4_22_to_5_08_pure.csv")
-    rand.write_csv(out / "log_random_4_22_to_5_08_pure.csv")
+    first.write_csv(out / f"log_standard_4_08_to_4_21_{suffix}.csv")
+    second.write_csv(out / f"log_standard_4_22_to_5_08_{suffix}.csv")
+    rand.write_csv(out / f"log_random_4_22_to_5_08_{suffix}.csv")
 
     users = {
         "user_id": np.arange(n_users), "user_active_degree": ["full_active"] * n_users,
@@ -89,7 +91,7 @@ def make_synthetic(raw_dir: Path, n_users: int = 200, n_videos: int = 300, seed:
     pl.DataFrame(users).with_columns(
         # 官方数据中部分加密特征为空
         onehot_feat4=pl.when(pl.col("user_id") < 3).then(None).otherwise(pl.col("onehot_feat4")),
-    ).write_csv(out / "user_features_pure.csv")
+    ).write_csv(out / f"user_features_{suffix}.csv")
 
     ids = np.arange(n_videos)
     new = ids >= n_videos - _N_NEW
@@ -99,8 +101,8 @@ def make_synthetic(raw_dir: Path, n_users: int = 200, n_videos: int = 300, seed:
         "visible_status": 1, "video_duration": duration.astype(float), "server_width": 720,
         "server_height": 1280, "music_id": ids, "music_type": 4,
         "tag": [f"{i % 7 + 1},{i % 3 + 1}" for i in ids],
-    }).write_csv(out / "video_features_basic_pure.csv")
-    pl.DataFrame({"video_id": ids, "show_cnt": 1.0}).write_csv(out / "video_features_statistic_pure.csv")
+    }).write_csv(out / f"video_features_basic_{suffix}.csv")
+    pl.DataFrame({"video_id": ids, "show_cnt": 1.0}).write_csv(out / f"video_features_statistic_{suffix}.csv")
 
     cat = ids[_N_NO_CAT:]  # 前 5 个视频没有类目
     pl.DataFrame({
@@ -109,3 +111,13 @@ def make_synthetic(raw_dir: Path, n_users: int = 200, n_videos: int = 300, seed:
         "second_level_category_id": np.where(cat % 11 == 0, -124.0, cat % 13 + 1.0),
         "second_level_category_name": "子类目", "second_level_category_prob": 0.9,
     }).write_csv(Path(raw_dir) / "kuairand_video_categories.csv")
+
+    # 文案不用随机数，否则会改变上面各文件；与类目相同，前 5 个视频没有记录
+    caption = [f"#话题{i % 5} 作品{i}" for i in cat]
+    cover = [f"封面{i}" for i in cat]
+    caption[7 - _N_NO_CAT], cover[7 - _N_NO_CAT] = None, None
+    caption[8 - _N_NO_CAT] = '第一行\n第二行,带逗号和"引号" 😀'
+    pl.DataFrame({
+        "final_video_id": cat, "caption": caption, "show_cover_text": cover,
+        "duration": duration[_N_NO_CAT:].astype(float),
+    }).write_csv(Path(raw_dir) / "kuairand_video_captions.csv")

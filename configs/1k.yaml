@@ -1,0 +1,7 @@
+# KuaiRand-1K。2026-12-29 审计后锁定，依据见设计文档 4.1 与 4.3，训练开始后不得再改
+dataset: KuaiRand-1K
+split_locked: true
+single_column_tabs: [1, 2, 4, 5, 6]
+audit_m4: true
+features:
+  hash_buckets: 65536      # 437 万视频多数不足 5 次曝光，全部走哈希桶
