@@ -252,7 +252,7 @@ class RecallData:
         net.set_history(self.corpus.positives)
         train = self.past.filter(pl.col("day") >= self._lo)["item"].to_numpy()
         net.set_training(self._user_index(self.past["user_id"].to_numpy()), self.past["item"].to_numpy(), self.pool,
-                         log_sampling_prob(train, self.pool, library.height, c.batch_size, c.n_uniform))
+                         c.logq * log_sampling_prob(train, self.pool, library.height, c.batch_size, c.n_uniform))
         net.hard_weight = c.hard_weight if model == "tt_hard" else 0.0
         return net
 

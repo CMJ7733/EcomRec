@@ -120,6 +120,7 @@ recall:
     history: 50                       # 用户塔对最近多少条长播取平均
     temperature: 0.05
     n_uniform: 4096
+    logq: 0.5                         # logQ 纠偏强度，1 为完整纠偏；在 1K 验证集上选定
     hard_weight: 1.0                  # 只用于 tt_hard
     lr: 0.001
     weight_decay: 0.00001

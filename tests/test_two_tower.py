@@ -109,6 +109,16 @@ def data(cfg_r):
     return RecallData(cfg_r, _pipe(cfg_r), "valid")
 
 
+def test_logq_strength_scales_the_correction(feature_work, data):
+    def log_q(strength):
+        cfg = work_cfg(feature_work, "seeds=[42]", f"recall.two_tower.logq={strength}")
+        return RecallData(cfg, data.pipe, "valid", data.corpus).net("tt").log_q
+
+    full = log_q(1.0)
+    assert (full < 0).all()
+    assert torch.allclose(log_q(0.5), full / 2) and (log_q(0.0) == 0).all()
+
+
 def test_training_uses_only_the_training_period(data):
     lo, hi = day_number(_apr(11)), day_number(_apr(24))
     rows = data.train_rows(seed=0)
